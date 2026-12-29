@@ -19,7 +19,7 @@ if (NOT MSVC)
   add_compile_options(-fvisibility-inlines-hidden)
 endif ()
 
-# The parallel algorithms spawn std::jthreads.
+# The parallel algorithms share a pool of threads.
 find_package(Threads REQUIRED)
 
 # Collect source files.

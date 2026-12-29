@@ -1,8 +1,12 @@
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cstddef>
 #include <list>
+#include <mutex>
 #include <numeric>
+#include <set>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -76,19 +80,139 @@ TEST(GenexParallelForEach, MoreThreadsThanElements) {
   EXPECT_EQ(vec, (std::vector{1, 2, 3}));
 }
 
+// The calling thread could finish quick work before any other wakes, so each chunk waits until they've all started.
 TEST(GenexParallelForEach, ActuallyUsesMultipleThreads) {
-  auto vec = std::vector(1 << 16, 0);
-
+  auto vec = std::vector{0, 1, 2, 3};
   auto ids = std::vector<std::thread::id>(vec.size());
-  genex::parallel::for_each(vec, [&](int const &x) {
-    ids[static_cast<std::size_t>(&x - vec.data())] = std::this_thread::get_id();
+  auto started = std::atomic{0};
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+
+  genex::parallel::for_each(vec, [&](const int x) {
+    ids[static_cast<std::size_t>(x)] = std::this_thread::get_id();
+    ++started;
+    while (started < 4 and std::chrono::steady_clock::now() < deadline) { std::this_thread::yield(); }
   }, params{.threads = 4, .threshold = 0});
 
-  auto distinct = std::vector<std::thread::id>{};
-  for (const auto id : ids) {
-    if (std::find(distinct.begin(), distinct.end(), id) == distinct.end()) { distinct.push_back(id); }
+  EXPECT_EQ(started.load(), 4);
+  EXPECT_EQ(ids[0], std::this_thread::get_id());
+  EXPECT_EQ(std::set<std::thread::id>(ids.begin(), ids.end()).size(), 4uz);
+}
+
+TEST(GenexParallelForEach, KeepsItsThreadsBetweenCalls) {
+  auto vec = std::vector(64, 0);
+  auto mutex = std::mutex();
+  auto ids = std::set<std::thread::id>();
+  for (auto i = 0; i < 200; ++i) {
+    genex::parallel::for_each(vec, [&](int &x) {
+      ++x;
+      const auto lock = std::scoped_lock(mutex);
+      ids.insert(std::this_thread::get_id());
+    }, params{.threads = 4, .threshold = 0});
   }
-  EXPECT_EQ(distinct.size(), 4uz);
+  EXPECT_EQ(vec, std::vector(64, 200));
+
+  // The other tests can have made the pool bigger than this one needs, but new threads each time would be 600.
+  EXPECT_LE(ids.size(), 64uz);
+}
+
+TEST(GenexParallelForEach, Nested) {
+  auto grid = std::vector(16, std::vector(100, 0));
+  constexpr auto split = params{.threads = 8, .threshold = 0};
+  for (auto i = 0; i < 50; ++i) {
+    genex::parallel::for_each(grid, [split](std::vector<int> &row) {
+      genex::parallel::for_each(row, [](int &x) { ++x; }, split);
+    }, split);
+  }
+  EXPECT_EQ(grid, std::vector(16, std::vector(100, 50)));
+}
+
+TEST(GenexParallelForEach, FromSeveralThreadsAtOnce) {
+  auto vecs = std::vector(6, std::vector(500, 0));
+  {
+    auto callers = std::vector<std::jthread>();
+    for (auto &vec : vecs) {
+      callers.emplace_back([&vec] {
+        for (auto i = 0; i < 100; ++i) {
+          genex::parallel::for_each(vec, [](int &x) { ++x; }, params{.threads = 5, .threshold = 0});
+        }
+      });
+    }
+  }
+  EXPECT_EQ(vecs, std::vector(6, std::vector(500, 100)));
+}
+
+TEST(GenexParallelForEach, UsableAfterAnException) {
+  auto vec = std::vector(100, 0);
+  constexpr auto split = params{.threads = 4, .threshold = 0};
+  for (auto i = 0; i < 20; ++i) {
+    EXPECT_THROW(
+      genex::parallel::for_each(vec, [](int &) { throw std::runtime_error("boom"); }, split), std::runtime_error);
+    genex::parallel::for_each(vec, [](int &x) { ++x; }, split);
+  }
+  EXPECT_EQ(vec, std::vector(100, 20));
+}
+
+// Which exception comes out goes by position, not by which was thrown first.
+TEST(GenexParallelForEach, ThrowsTheEarliestException) {
+  auto vec = std::vector<int>(1'000);
+  std::iota(vec.begin(), vec.end(), 0);
+  for (const auto first_bad : {0, 1, 500, 999}) {
+    for (auto i = 0; i < 50; ++i) {
+      auto caught = -1;
+      try {
+        genex::parallel::for_each(
+          vec, [first_bad](const int x) { if (x >= first_bad) { throw x; } }, params{.threads = 4, .threshold = 0});
+      }
+      catch (const int x) { caught = x; }
+      EXPECT_EQ(caught, first_bad);
+    }
+  }
+}
+
+// One worker stopping leaves its share of the range to the others, other than the rest of the chunk it was in.
+TEST(GenexParallelForEach, TheRestIsStillVisitedAfterAnException) {
+  auto vec = std::vector(1'000, 0);
+  EXPECT_THROW(
+    genex::parallel::for_each(vec, [&vec](int &x) {
+      if (&x == vec.data()) { throw std::runtime_error("boom"); }
+      ++x;
+    }, params{.threads = 2, .threshold = 0}),
+    std::runtime_error);
+
+  // Two threads make 16 chunks of 62 or 63 elements.
+  EXPECT_EQ(std::count(vec.begin(), vec.begin() + 63, 0), 63);
+  EXPECT_EQ(std::count(vec.begin() + 63, vec.end(), 1), 1'000 - 63);
+}
+
+// The slow elements are all at the end, where one chunk for each thread would leave them all to one thread.
+TEST(GenexParallelForEach, SharesOutUnevenWork) {
+  auto vec = std::vector<int>(64);
+  std::iota(vec.begin(), vec.end(), 0);
+  auto mutex = std::mutex();
+  auto slow_ids = std::set<std::thread::id>();
+  genex::parallel::for_each(vec, [&](const int x) {
+    if (x < 48) { return; }
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    const auto lock = std::scoped_lock(mutex);
+    slow_ids.insert(std::this_thread::get_id());
+  }, params{.threads = 4, .threshold = 0});
+  EXPECT_GT(slow_ids.size(), 1uz);
+}
+
+// Each worker counts for itself, so with 4 of them no count comes up more than 4 times, and the function passed in is
+// left as it was.
+TEST(GenexParallelForEach, EachWorkerHasItsOwnFunction) {
+  auto vec = std::vector(1'000, 0);
+  auto count = [n = 0](int &x) mutable { x = ++n; };
+  genex::parallel::for_each(vec, count, params{.threads = 4, .threshold = 0});
+  const auto workers = std::count(vec.begin(), vec.end(), 1);
+  EXPECT_GE(workers, 1);
+  EXPECT_LE(workers, 4);
+  for (auto i = 1; i <= 1'000; ++i) { EXPECT_LE(std::count(vec.begin(), vec.end(), i), workers); }
+
+  auto x = 0;
+  count(x);
+  EXPECT_EQ(x, 1);
 }
 
 TEST(GenexParallelForEach, IterInput) {
@@ -135,10 +259,10 @@ TEST(GenexParallelForEach, ExceptionPropagates) {
     std::runtime_error);
 }
 
-TEST(GenexParallelForEach, ExceptionStillJoinsEveryChunk) {
+TEST(GenexParallelForEach, EveryWorkerStopsAtItsFirstException) {
   auto vec = std::vector(1'000, 0);
 
-  // Every chunk is attempted, so each of the 4 chunks marks exactly its own first element before throwing.
+  // Each of the 4 workers stops at its first exception, having marked exactly one element.
   auto visited = std::atomic{0};
   try {
     genex::parallel::for_each(vec, [&visited](int &) {

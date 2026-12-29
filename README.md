@@ -27,7 +27,8 @@ vector, and it works with other containers too, such as `std::set` and `std::map
 
 ## Requirements
 
-GenEx needs CMake 4.4 and a compiler with `import std`. CI builds it with GCC 16, Homebrew's LLVM and MSVC.
+GenEx needs CMake 4.4 and a compiler with `import std`. CI builds it with GCC 16, Clang 23 and MSVC on Linux, macOS and
+Windows.
 
 Set `GENEX_BUILD_TESTS` or `GENEX_BUILD_BENCHMARKS` to build the tests or the benchmarks.
 

@@ -5,6 +5,7 @@ export module genex.parallel.for_each;
 export import genex.parallel.params;
 export import genex.pipe;
 import genex.concepts;
+import genex.detail.thread_pool;
 import genex.detail.worker_count;
 import genex.iterators.iter_pair;
 import genex.meta;
@@ -26,6 +27,19 @@ namespace genex::parallel::detail::concepts {
 }
 
 namespace genex::parallel::detail::impl {
+  /// How many chunks to cut for each thread. More of them even out work that's
+  /// slower in some places than others, but each takes a moment to claim.
+  inline constexpr auto chunks_per_worker = std::size_t(8);
+
+  /// Each worker has its own copy of the function, so that one with state isn't
+  /// shared between threads, and its own place to leave an exception.
+  template <typename F>
+  struct worker_slot {
+    F f;
+    std::exception_ptr error = nullptr;
+    std::size_t error_chunk = 0;
+  };
+
   template <typename I, typename F>
   auto for_each_chunk(I first, const I last, F &f) -> void {
     for (; first != last; ++first) { meta::invoke(f, *first); }
@@ -43,51 +57,64 @@ namespace genex::parallel::detail::impl {
     if (workers <= 1) { return for_each_chunk(first, first + total, f); }
 
     // Spread the remainder over the leading chunks so no two differ in size by
-    // more than one, matching how "views::divide" cuts a range. lo(workers) ==
+    // more than one, matching how "views::divide" cuts a range. lo(chunks) ==
     // total, so the chunks exactly tile the input.
-    const auto base = total / workers;
-    const auto rem = total % workers;
+    const auto chunks = std::min(
+      total, workers * static_cast<diff_t>(chunks_per_worker));
+    const auto base = total / chunks;
+    const auto rem = total % chunks;
     const auto lo = [&first, base, rem](const diff_t i) -> I {
       return first + i * base + (i < rem ? i : rem);
     };
 
-    // One slot per chunk. Each worker writes only its own element, so the concurrent writes do not race, and the
-    // slots keep the exceptions ordered by chunk rather than by whichever thread happened to fail first.
-    auto errors = std::vector<std::exception_ptr>(
-      static_cast<std::size_t>(workers));
-    auto threads = std::vector<std::jthread>();
-    threads.reserve(static_cast<std::size_t>(workers) - 1);
+    // The copies are all made here, as copying the function isn't necessarily
+    // safe to do from several threads at once.
+    auto slots = std::vector<worker_slot<F>>();
+    slots.reserve(static_cast<std::size_t>(workers));
+    for (auto i = diff_t{0}; i < workers; ++i) { slots.emplace_back(f); }
 
-    // Chunk 0 stays on the calling thread, so only `workers - 1` threads are spawned.
-    auto spawned = diff_t{1};
-    try {
-      for (; spawned < workers; ++spawned) {
-        threads.emplace_back(
-          [f, b = lo(spawned), e = lo(spawned + 1),
-            slot = &errors[static_cast<std::size_t>(spawned)]]() mutable {
-            try { for_each_chunk(b, e, f); }
-            catch (...) { *slot = std::current_exception(); }
-          });
+    // Every worker takes chunks from here until there are none left, except that
+    // the calling thread always has the first. It's apart from everything else
+    // as it's written to so often.
+    alignas(64) auto next_chunk = std::atomic<diff_t>(1);
+
+    const auto run_worker = [&](const std::size_t i) noexcept -> void {
+      auto &slot = slots[i];
+      auto chunk = diff_t{0};
+      try {
+        // Working on a local keeps workers from sharing a cache line.
+        auto local = std::move(slot.f);
+        if (i != 0) { chunk = next_chunk.fetch_add(1, std::memory_order_relaxed); }
+        while (chunk < chunks) {
+          for_each_chunk(lo(chunk), lo(chunk + 1), local);
+          chunk = next_chunk.fetch_add(1, std::memory_order_relaxed);
+        }
       }
-    }
-    catch (...) {
-      // The system refused a thread. Swallow it: the chunks that never got one are picked up by the loop below, on
-      // this thread, so the call still completes rather than dropping part of the range.
-    }
-
-    for (auto i = diff_t{0}; i < workers; ++i) {
-      if (i != 0 and i < spawned) { continue; }
-      try { for_each_chunk(lo(i), lo(i + 1), f); }
       catch (...) {
-        errors[static_cast<std::size_t>(i)] = std::current_exception();
+        slot.error = std::current_exception();
+        slot.error_chunk = static_cast<std::size_t>(chunk);
+      }
+    };
+
+    using run_worker_t = decltype(run_worker);
+    detail::run_on_pool(
+      slots.size(),
+      [](void *const context, const std::size_t i) -> void {
+        (*static_cast<run_worker_t*>(context))(i);
+      },
+      const_cast<void*>(static_cast<const void*>(&run_worker)));
+
+    // A worker stops at its first exception, and leaves the other chunks to the
+    // rest. They're claimed in order, so the earliest one to throw always runs,
+    // and which exception is thrown doesn't depend on timing.
+    const worker_slot<F> *failed = nullptr;
+    for (const auto &slot : slots) {
+      if (slot.error == nullptr) { continue; }
+      if (failed == nullptr or slot.error_chunk < failed->error_chunk) {
+        failed = &slot;
       }
     }
-
-    // Join everything before touching the errors: an exception must not escape while workers are still running.
-    threads.clear();
-    for (auto &e : errors) {
-      if (e != nullptr) { std::rethrow_exception(e); }
-    }
+    if (failed != nullptr) { std::rethrow_exception(failed->error); }
   }
 }
 
