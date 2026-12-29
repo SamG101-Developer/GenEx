@@ -24,6 +24,13 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     forward_range<Rng> and
     slideable_iters<iterator_t<Rng>, sentinel_t<Rng>, Int>;
+
+  /// Whether any position can be worked out from its index alone.
+  template <typename I, typename S, typename Int>
+  concept randomly_slideable_iters =
+    slideable_iters<I, S, Int> and
+    std::random_access_iterator<I> and
+    std::sized_sentinel_for<S, I>;
 }
 
 namespace genex::views::detail::impl {
@@ -70,6 +77,33 @@ namespace genex::views::detail::impl {
     }
   };
 
+  /// Every window is as wide as the last, so only where it starts has to move.
+  template <typename I, typename S, typename Int>
+  requires concepts::randomly_slideable_iters<I, S, Int>
+  struct slide_iterator<I, S, Int> :
+    genex::detail::adaptor_ops<slide_iterator<I, S, Int>> {
+    I it;
+    iter_difference_t<I> window;
+
+    using value_type = genex::subrange<I>;
+    using reference = genex::subrange<I>;
+    using difference_type = iter_difference_t<I>;
+    using iterator_concept = std::random_access_iterator_tag;
+    using iterator_category = legacy_iter_category_t<
+      reference, iterator_concept>;
+
+    GENEX_INLINE constexpr slide_iterator() = default;
+
+    GENEX_INLINE constexpr slide_iterator(I first, S, Int window) :
+      it(std::move(first)),
+      window(static_cast<iter_difference_t<I>>(window)) {
+    }
+
+    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
+      return genex::subrange(it, it + window);
+    }
+  };
+
   template <typename I, typename S, typename Int>
   requires concepts::slideable_iters<I, S, Int>
   struct slide_view : view_base {
@@ -86,6 +120,11 @@ namespace genex::views::detail::impl {
       return slide_iterator<I, S, Int>(it, st, window);
     }
 
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires concepts::randomly_slideable_iters<I, S, Int> {
+      return slide_iterator<I, S, Int>(it + size(), st, window);
+    }
+
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
       return slide_sentinel();
     }
@@ -93,8 +132,10 @@ namespace genex::views::detail::impl {
     [[nodiscard]] GENEX_INLINE constexpr auto size() const
       requires requires { iterators::distance(it, st); } {
       const auto len = iterators::distance(it, st);
-      const auto width = static_cast<std::ptrdiff_t>(window);
-      return len < width ? std::ptrdiff_t{0} : len - width + 1;
+      const auto fits = static_cast<std::uintmax_t>(window)
+        <= static_cast<std::uintmax_t>(len);
+      return fits
+        ? len - static_cast<std::ptrdiff_t>(window) + 1 : std::ptrdiff_t{0};
     }
   };
 }
