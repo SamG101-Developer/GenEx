@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <array>
+#include <vector>
 
 import genex.to_container;
 import genex.views.filter;
@@ -83,3 +85,33 @@ TEST(GenexViewsFilter, IterInput) {
   const auto exp = std::vector{0, 2, 4, 6};
   EXPECT_EQ(rng, exp);
 }
+
+TEST(GenexViewsFilter, ToContainerAcrossBlocks) {
+  for (const auto size : {0, 1, 255, 256, 257, 512, 1000}) {
+    for (const auto divisor : {1, 2, 7, 5000}) {
+      auto vec = std::vector<int>();
+      for (auto i = 0; i < size; ++i) { vec.push_back(i * 31 % 1009); }
+      auto exp = std::vector<int>();
+      for (const auto x : vec) { if (x % divisor == 0) { exp.push_back(x); } }
+
+      const auto matches = [divisor](const int x) { return x % divisor == 0; };
+      EXPECT_EQ(vec | genex::views::filter(matches) | genex::to<std::vector>(), exp);
+      EXPECT_EQ(vec | genex::views::filter(matches) | genex::to<std::vector<long>>(), std::vector<long>(exp.begin(), exp.end()));
+    }
+  }
+}
+
+TEST(GenexViewsFilter, ToContainerCallsThePredicateOncePerElement) {
+  auto vec = std::vector<int>(1000, 1);
+  auto calls = 0;
+  const auto rng = vec
+    | genex::views::filter([&calls](const int) { return ++calls % 2 == 0; })
+    | genex::to<std::vector>();
+  EXPECT_EQ(calls, 1000);
+  EXPECT_EQ(rng.size(), 500uz);
+}
+
+static_assert([] {
+  const auto arr = std::array{1, 2, 3, 4, 5};
+  return (arr | genex::views::filter([](const int x) { return x % 2 == 0; }) | genex::to<std::vector>()) == std::vector{2, 4};
+}());

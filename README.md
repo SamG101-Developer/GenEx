@@ -27,7 +27,8 @@ vector, and it works with other containers too, such as `std::set` and `std::map
 
 ## Requirements
 
-GenEx needs CMake 4.4 and a compiler with `import std`. CI builds it with GCC 16, Homebrew's LLVM and MSVC.
+GenEx needs CMake 4.4 and a compiler with `import std`. CI builds it with GCC 16, Clang 23 and MSVC on Linux, macOS and
+Windows.
 
 Set `GENEX_BUILD_TESTS` or `GENEX_BUILD_BENCHMARKS` to build the tests or the benchmarks.
 
@@ -75,6 +76,22 @@ vec | genex::parallel::for_each(f, genex::parallel::params{.threads = 4, .thresh
 
 `genex::iterators` provides a common way to reach a range's iterators, such as `begin` and `end`, whichever way the
 container provides them.
+
+## Hashing
+
+`genex::hash<T>` is a fast, high-quality hash based on wyhash, the same scheme `ankerl::unordered_dense` uses. It covers
+integers, enums, floats, pointers, smart pointers, strings, pairs and tuples, ranges of hashable elements, and anything
+`std::hash` covers. Every output bit depends on every input bit, so it marks itself `is_avalanching`, and string hashes are
+transparent.
+
+```cpp
+auto m = std::unordered_map<std::string, int, genex::hash<std::string>, std::equal_to<>>{};
+m.find(std::string_view{"key"});  // No temporary string is built.
+```
+
+Strings, string views and contiguous ranges of integers hash their bytes, so `"abc"`, `std::string_view{"abc"}` and
+`std::vector<char>{'a', 'b', 'c'}` all hash the same. Hashes can be computed at compile time, and match the runtime
+result. Specialise `genex::hash` for your own types, using `genex::hash_combine` to fold together the members' hashes.
 
 ## License
 

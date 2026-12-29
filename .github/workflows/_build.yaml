@@ -1,13 +1,18 @@
-# Build GenEx and run its unit tests with each compiler, on its
-# own runner, in Debug and Release. Called by pr.yaml and
-# post_merge.yaml.
+# Build GenEx and run its unit tests on every platform and
+# compiler that spp's CI uses, as spp is built on GenEx: a lane
+# that breaks here would otherwise break there. Called by pr.yaml
+# and post_merge.yaml. When spp's pr.yaml gains a lane or its
+# .github/dependencies.toml moves a compiler, follow it here.
 #
-# Every toolchain is prebuilt, the newest the runner can get:
-# GCC from the toolchain PPA, LLVM from Homebrew, MSVC from the
-# runner image. Ubuntu 26.04 and the VS2026 image already carry
-# CMake and Ninja new enough for "import std".
+# Every toolchain is prebuilt: GCC from the toolchain PPA, LLVM
+# from apt.llvm.org, Homebrew or its own Windows release, MSVC
+# from the runner image. Clang on Linux uses GCC's libstdc++.
 #
-# Both configs run because GENEX_ASSERT only exists in Debug.
+# Both configs run because GENEX_ASSERT only exists in Debug. The
+# lanes with "flags" are Release only, as spp's are. Each Release
+# lane also installs GenEx and builds .github/consumer against it,
+# which is how spp gets it.
+#
 # A target with "required: false" may fail without failing the
 # build, so a new port's progress shows before it can block a merge.
 
@@ -29,16 +34,53 @@ jobs:
     # Benchmarks only compile here, to stop them from going out of
     # date. They run in _benchmarks.yaml, where timing means something.
     env:
+      LLVM_VERSION: "23"
+      CLANG_CL_VERSION: "23.1.7"
+      CLANG_CL_SHA256: 3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0
+      FLAGS: ${{ matrix.platform.flags }}
       BUILD_BENCHMARKS: ${{ matrix.platform.target == 'x86_64-linux-gcc' && matrix.config == 'Release' && 'ON' || 'OFF' }}
     strategy:
       fail-fast: false
       matrix:
         config: [ Debug, Release ]
         platform:
-          - { target: x86_64-linux-gcc,    os: ubuntu-26.04,        compiler: gcc,  required: true }
-          - { target: aarch64-linux-gcc,   os: ubuntu-26.04-arm,    compiler: gcc,  required: true }
-          - { target: aarch64-macos-llvm,  os: macos-26,            compiler: llvm, required: true }
-          - { target: x86_64-windows-msvc, os: windows-2025-vs2026, compiler: msvc, required: true }
+          - { target: x86_64-linux-gcc,         os: ubuntu-26.04,        compiler: gcc,      required: true }
+          - { target: x86_64-linux-clang,       os: ubuntu-26.04,        compiler: clang,    required: true }
+          - { target: aarch64-linux-gcc,        os: ubuntu-26.04-arm,    compiler: gcc,      required: true }
+          - { target: aarch64-linux-clang,      os: ubuntu-26.04-arm,    compiler: clang,    required: true }
+          - { target: aarch64-macos-llvm,       os: macos-26,            compiler: llvm,     required: true }
+          - { target: x86_64-windows-msvc,      os: windows-2025-vs2026, compiler: msvc,     required: true }
+          - { target: x86_64-windows-msvc-2022, os: windows-2025,        compiler: msvc,     required: true }
+          - { target: x86_64-windows-clang-cl,  os: windows-2025-vs2026, compiler: clang-cl, required: true }
+          - { target: aarch64-windows-msvc,     os: windows-11-arm,      compiler: msvc,     required: true }
+        # The flags of spp's sanitizer, fuzz and coverage builds,
+        # which GenEx's modules are compiled with there.
+        include:
+          - config: Release
+            platform:
+              target: x86_64-linux-gcc-sanitizers
+              os: ubuntu-26.04
+              compiler: gcc
+              required: true
+              flags: >-
+                -fsanitize=address,undefined,leak -fno-sanitize-recover=undefined
+                -fno-omit-frame-pointer -fno-optimize-sibling-calls -D_GLIBCXX_ASSERTIONS
+          - config: Release
+            platform:
+              target: x86_64-linux-clang-fuzz
+              os: ubuntu-26.04
+              compiler: clang
+              required: true
+              flags: >-
+                -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined
+                -fno-omit-frame-pointer -fno-optimize-sibling-calls -D_GLIBCXX_ASSERTIONS
+          - config: Release
+            platform:
+              target: x86_64-linux-clang-coverage
+              os: ubuntu-26.04
+              compiler: clang
+              required: true
+              flags: -fprofile-instr-generate -fcoverage-mapping
 
     # Windows otherwise defaults "run" to PowerShell.
     defaults:
@@ -46,7 +88,8 @@ jobs:
         shell: bash
     steps:
       # macOS goes without it. Todo: egress stays on audit until
-      # its endpoints are known. Linux keeps sudo to install GCC.
+      # its endpoints are known. Linux keeps sudo to install its
+      # compilers. On Windows ARM it does nothing.
       - name: Harden Runner
         if: runner.os != 'macOS'
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c  # v2.23.0
@@ -59,13 +102,41 @@ jobs:
         with:
           persist-credentials: false
 
+      # The versions spp pins. The windows-2025 image's own CMake
+      # is too old.
+      - name: Install CMake and Ninja
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4  # v4.5.1
+        with:
+          cmakeVersion: 4.5.1
+          ninjaVersion: 1.13.2
+
+      # The PPA that carries releases, as spp uses; its "test"
+      # sibling has trunk snapshots.
       - name: Install gcc
-        if: matrix.platform.compiler == 'gcc'
+        if: runner.os == 'Linux'
         run: |
-          sudo add-apt-repository --yes ppa:ubuntu-toolchain-r/test
+          sudo add-apt-repository --yes ppa:ubuntu-toolchain-r/ppa
           sudo apt-get install --yes g++-16 libgtest-dev
           if [ "$BUILD_BENCHMARKS" = ON ]; then sudo apt-get install --yes libbenchmark-dev librange-v3-dev; fi
           echo "CXX=g++-16" >> "$GITHUB_ENV"
+
+      # Clang takes the newest GCC it finds. Its package brings in
+      # an older libstdc++, so check that it is not using that one.
+      - name: Install clang
+        if: matrix.platform.compiler == 'clang'
+        run: |
+          codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
+          sudo curl --fail --silent --show-error --location --retry 3 \
+            --output /etc/apt/keyrings/llvm.asc https://apt.llvm.org/llvm-snapshot.gpg.key
+          echo "deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/$codename/ llvm-toolchain-$codename-$LLVM_VERSION main" \
+            | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install --yes "clang-$LLVM_VERSION" "libclang-rt-$LLVM_VERSION-dev"
+          for compiler in g++-16 "clang++-$LLVM_VERSION"; do
+            realpath -e "$("$compiler" -print-file-name=libstdc++.modules.json)"
+          done | tee stdlib.txt
+          if [ "$(sort -u stdlib.txt | wc -l)" != 1 ]; then echo "::error::clang is not using GCC 16's libstdc++"; exit 1; fi
+          echo "CXX=clang++-$LLVM_VERSION" >> "$GITHUB_ENV"
 
       # Homebrew's clang, not Apple's, which has no "import std".
       # Its libc++ is not on the default search paths, which is
@@ -73,21 +144,57 @@ jobs:
       - name: Install llvm
         if: matrix.platform.compiler == 'llvm'
         run: |
-          brew install llvm cmake ninja googletest
-          llvm=$(brew --prefix llvm)
+          brew install "llvm@$LLVM_VERSION" googletest
+          llvm=$(brew --prefix "llvm@$LLVM_VERSION")
           modules_json=$(find -L "$llvm/lib" -name libc++.modules.json | head -n 1)
           if [ -z "$modules_json" ]; then echo "::error::libc++.modules.json is not in $llvm/lib"; exit 1; fi
-          echo "CXX=$llvm/bin/clang++" >> "$GITHUB_ENV"
-          echo "LDFLAGS=-L$llvm/lib/c++ -Wl,-rpath,$llvm/lib/c++" >> "$GITHUB_ENV"
-          echo "LIBCXX_MODULES_JSON=$modules_json" >> "$GITHUB_ENV"
+          {
+            echo "CXX=$llvm/bin/clang++"
+            echo "LDFLAGS=-L$llvm/lib/c++ -Wl,-rpath,$llvm/lib/c++"
+            echo "LIBCXX_MODULES_JSON=$modules_json"
+          } >> "$GITHUB_ENV"
 
+      # clang-cl also needs this, for the STL and the Windows SDK.
+      # The default is x64, which Windows ARM would emulate.
       - name: Set up msvc
-        if: matrix.platform.compiler == 'msvc'
+        if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756  # v1.13.0
+        with:
+          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
       - name: Select msvc
         if: matrix.platform.compiler == 'msvc'
-        run: echo "CXX=cl" >> "$GITHUB_ENV"
+        run: |
+          echo "CC=cl" >> "$GITHUB_ENV"
+          echo "CXX=cl" >> "$GITHUB_ENV"
+
+      # LLVM's own release, as the image's clang-cl is older.
+      - name: Cache clang-cl
+        id: clang-cl
+        if: matrix.platform.compiler == 'clang-cl'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/llvm
+          key: clang-cl-${{ env.CLANG_CL_SHA256 }}
+
+      # Only the tools and clang's own headers and runtimes: the
+      # rest is LLVM's libraries, which are most of its size.
+      - name: Install clang-cl
+        if: matrix.platform.compiler == 'clang-cl' && steps.clang-cl.outputs.cache-hit != 'true'
+        run: |
+          name="clang+llvm-$CLANG_CL_VERSION-x86_64-pc-windows-msvc"
+          curl --fail --silent --show-error --location --retry 3 --output llvm.tar.xz \
+            "https://github.com/llvm/llvm-project/releases/download/llvmorg-$CLANG_CL_VERSION/${name//+/%2B}.tar.xz"
+          echo "$CLANG_CL_SHA256 *llvm.tar.xz" | sha256sum --check
+          mkdir -p ~/llvm
+          tar -xJf llvm.tar.xz -C ~/llvm --strip-components=1 "$name/bin" "$name/lib/clang"
+
+      - name: Select clang-cl
+        if: matrix.platform.compiler == 'clang-cl'
+        run: |
+          clang_cl="$(cygpath -m ~/llvm)/bin/clang-cl.exe"
+          echo "CC=$clang_cl" >> "$GITHUB_ENV"
+          echo "CXX=$clang_cl" >> "$GITHUB_ENV"
 
       - name: Show the toolchain
         run: |
@@ -104,9 +211,30 @@ jobs:
           if [ -n "${LIBCXX_MODULES_JSON:-}" ]; then
             flags+=("-DCMAKE_CXX_STDLIB_MODULES_JSON=$LIBCXX_MODULES_JSON")
           fi
+          if [ -n "$FLAGS" ]; then flags+=("-DCMAKE_CXX_FLAGS=$FLAGS"); fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE="$CONFIG" -DGENEX_BUILD_TESTS=ON \
             -DGENEX_BUILD_BENCHMARKS="$BUILD_BENCHMARKS" "${flags[@]}"
           cmake --build build --parallel
 
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 4
+
+      # As spp's install-small-libs.sh does it: GenEx in Release
+      # without the lane's flags, which only its user is built with,
+      # and on Windows with the static runtime.
+      - name: Install and use the package
+        if: matrix.config == 'Release'
+        run: |
+          package="${GITHUB_WORKSPACE//\\//}/package"
+          flags=(-G Ninja -DCMAKE_BUILD_TYPE=Release)
+          if [ -n "${LIBCXX_MODULES_JSON:-}" ]; then
+            flags+=("-DCMAKE_CXX_STDLIB_MODULES_JSON=$LIBCXX_MODULES_JSON")
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then flags+=(-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded); fi
+          cmake -S . -B build-package "${flags[@]}" "-DCMAKE_INSTALL_PREFIX=$package"
+          cmake --build build-package --parallel --target install
+
+          if [ -n "$FLAGS" ]; then flags+=("-DCMAKE_CXX_FLAGS=$FLAGS"); fi
+          cmake -S .github/consumer -B build-consumer "${flags[@]}" "-DCMAKE_PREFIX_PATH=$package"
+          cmake --build build-consumer --parallel
+          ./build-consumer/consumer

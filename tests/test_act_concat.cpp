@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <cstddef>
 #include <list>
 #include <map>
 #include <memory>
@@ -10,6 +11,8 @@
 
 import genex.actions.concat;
 import genex.views.filter;
+import genex.views.take;
+import genex.views.transform;
 
 TEST(GenexActionsConcat, VecTwo) {
   auto vec1 = std::vector{0, 1, 2, 3, 4};
@@ -103,3 +106,95 @@ static_assert(has_range_insert<std::vector<int>, std::vector<int>>);
 static_assert(has_range_insert<std::list<int>, std::vector<int>>);
 static_assert(not has_range_insert<std::set<int>, std::vector<int>>);
 static_assert(not has_range_insert<std::map<int, int>, std::vector<std::pair<int, int>>>);
+
+namespace {
+  constexpr auto twice = [](const int x) { return x * 2; };
+
+  auto allocations = 0;
+
+  template <typename T>
+  struct counting_allocator {
+    using value_type = T;
+
+    counting_allocator() = default;
+    template <typename U>
+    counting_allocator(const counting_allocator<U>&) {}
+
+    auto allocate(const std::size_t n) -> T* { ++allocations; return std::allocator<T>().allocate(n); }
+    auto deallocate(T *p, const std::size_t n) -> void { std::allocator<T>().deallocate(p, n); }
+    auto operator==(const counting_allocator&) const -> bool = default;
+  };
+
+  using counted_vec = std::vector<int, counting_allocator<int>>;
+}
+
+TEST(GenexActionsConcat, SeveralAtOnceAllocateOnce) {
+  auto vec = counted_vec{0};
+  auto rhs1 = std::vector<int>(100, 1);
+  auto rhs2 = std::list<int>(100, 2);
+  auto rhs3 = std::vector<int>(100, 3);
+  allocations = 0;
+  static_cast<void>(genex::actions::concat(vec, rhs1, rhs2, rhs3));
+  EXPECT_EQ(allocations, 1);
+  ASSERT_EQ(vec.size(), 301uz);
+  EXPECT_EQ(vec[0], 0);
+  EXPECT_EQ(vec[1], 1);
+  EXPECT_EQ(vec[101], 2);
+  EXPECT_EQ(vec[300], 3);
+}
+
+TEST(GenexActionsConcat, FromASizedLazyRange) {
+  auto vec = counted_vec{9};
+  auto rhs = std::vector<int>(100, 1);
+  allocations = 0;
+  vec |= genex::actions::concat(rhs | genex::views::transform(twice));
+  EXPECT_EQ(allocations, 1);
+  ASSERT_EQ(vec.size(), 101uz);
+  EXPECT_EQ(vec.front(), 9);
+  EXPECT_EQ(vec.back(), 2);
+}
+
+// Making only just enough room each time would move everything each time.
+TEST(GenexActionsConcat, RepeatedlyGrowsGeometrically) {
+  auto vec = std::vector<int>();
+  auto one = std::vector{1};
+  auto two = std::vector{2};
+  auto moves = 0;
+  for (auto i = 0; i < 1000; ++i) {
+    const auto capacity = vec.capacity();
+    vec |= genex::actions::concat(one | genex::views::transform(twice));
+    static_cast<void>(genex::actions::concat(vec, one, two));
+    if (vec.capacity() != capacity) { ++moves; }
+  }
+  EXPECT_EQ(vec.size(), 3000uz);
+  EXPECT_LT(moves, 20);
+}
+
+TEST(GenexActionsConcat, SeveralAtOnceIntoAString) {
+  auto str = std::string("a");
+  auto rhs = std::string("b");
+  static_cast<void>(genex::actions::concat(str, rhs, std::vector{'c', 'd'}));
+  EXPECT_EQ(str, "abcd");
+}
+
+TEST(GenexActionsConcat, LazyRangesOfEveryStrength) {
+  const auto exp = std::vector{9, 2, 4, 6};
+  auto vec = std::vector{1, 2, 3};
+  auto list = std::list{1, 2, 3};
+  const auto check = [&](auto &&rng) {
+    auto out = std::vector{9};
+    out |= genex::actions::concat(rng);
+    EXPECT_EQ(out, exp);
+    auto out_list = std::list{9};
+    out_list |= genex::actions::concat(rng);
+    EXPECT_EQ(out_list, std::list<int>(exp.begin(), exp.end()));
+  };
+  check(vec | genex::views::transform(twice));
+  check(list | genex::views::transform(twice));
+  check(list | genex::views::transform(twice) | genex::views::take(3));
+  check(vec | genex::views::filter([](int) { return true; }) | genex::views::transform(twice));
+
+  auto str = std::string("a");
+  str |= genex::actions::concat(std::string("bc") | genex::views::transform([](const char c) { return static_cast<char>(c + 1); }));
+  EXPECT_EQ(str, "acd");
+}

@@ -5,6 +5,8 @@ export module genex.views.slice;
 export import genex.pipe;
 import genex.concepts;
 import genex.detail.counted_iterator;
+import genex.detail.sized_slice;
+import genex.iterators.access;
 import genex.iterators.iter_pair;
 import genex.iterators.next;
 import genex.meta;
@@ -36,9 +38,18 @@ namespace genex::views {
       SAFE_CTOR(genex::span<iter_element_t<I>>, I, I) and
       SAFE_MOVE(I) and SAFE_MOVE(S) and SAFE_MOVE(Int)) {
       const auto size = last - first;
-      const auto lo = std::min(static_cast<iter_difference_t<I>>(n), size);
-      const auto hi = std::clamp(static_cast<iter_difference_t<I>>(m), lo, size);
+      const auto lo = genex::detail::bounded_count(n, size);
+      const auto hi = std::max(lo, genex::detail::bounded_count(m, size));
       return genex::span<iter_element_t<I>>(first + lo, first + hi);
+    }
+
+    template <typename I, typename S, typename Int>
+    requires detail::concepts::sliceable_iters<I, S, Int>
+      and std::sized_sentinel_for<S, I>
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
+      I first, S last, const Int n, const Int m) const {
+      const auto size = last - first;
+      return genex::detail::sized_slice(std::move(first), size, n, m);
     }
 
     template <typename I, typename S, typename Int>
@@ -65,10 +76,28 @@ namespace genex::views {
       SAFE_MOVE(Int)) {
       auto [first, last] = iterators::iter_pair(rng);
       const auto size = last - first;
-      const auto lo = std::min(static_cast<range_difference_t<Rng>>(n), size);
-      const auto hi = std::clamp(
-        static_cast<range_difference_t<Rng>>(m), lo, size);
+      const auto lo = genex::detail::bounded_count(n, size);
+      const auto hi = std::max(lo, genex::detail::bounded_count(m, size));
       return genex::span<range_element_t<Rng>>(first + lo, first + hi);
+    }
+
+    template <typename Rng, typename Int>
+    requires detail::concepts::sliceable_range<Rng, Int>
+      and std::sized_sentinel_for<sentinel_t<Rng>, iterator_t<Rng>>
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
+      Rng &&rng, const Int n, const Int m) const {
+      auto [first, last] = iterators::iter_pair(rng);
+      const auto size = last - first;
+      return genex::detail::sized_slice(std::move(first), size, n, m);
+    }
+
+    template <typename Rng, typename Int>
+    requires detail::concepts::sliceable_range<Rng, Int>
+      and genex::detail::sized_container<Rng>
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
+      Rng &&rng, const Int n, const Int m) const {
+      const auto size = static_cast<range_difference_t<Rng>>(rng.size());
+      return genex::detail::sized_slice(iterators::begin(rng), size, n, m);
     }
 
     template <typename Rng, typename Int>

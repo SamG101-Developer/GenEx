@@ -1,5 +1,4 @@
-cmake_minimum_required(VERSION 4.4.0)
-set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "f35a9ac6-8463-4d38-8eec-5d6008153e7d")
+cmake_minimum_required(VERSION 4.5.0)
 project(GenEx VERSION 0.1.0 LANGUAGES CXX)
 
 # With no build type, nothing is optimised, and an install
@@ -19,7 +18,7 @@ if (NOT MSVC)
   add_compile_options(-fvisibility-inlines-hidden)
 endif ()
 
-# The parallel algorithms spawn std::jthreads.
+# The parallel algorithms share a pool of threads.
 find_package(Threads REQUIRED)
 
 # Collect source files.

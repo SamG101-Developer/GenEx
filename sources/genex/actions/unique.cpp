@@ -5,6 +5,8 @@ export module genex.actions.unique;
 export import genex.pipe;
 import genex.actions.erase;
 import genex.concepts;
+import genex.detail.branch_sample;
+import genex.detail.partition_impl;
 import genex.iterators.access;
 import genex.meta;
 import genex.operations.cmp;
@@ -23,6 +25,66 @@ namespace genex::actions::detail::concepts {
   concept permutably_uniqueable_range =
     uniqueable_range<Rng, Comp, Proj> and
     permutable<iterator_t<Rng>>;
+}
+
+namespace genex::actions::detail {
+  /// Moves what's kept from "first" onwards to after "kept", leaving "first" at
+  /// the end. As in "keep_if", a sample decides whether each stretch branches on
+  /// the comparison or always writes. Always writing costs more here, as each
+  /// comparison waits for the one before to pick what's kept, so it takes more
+  /// to choose it, and samples go the way the last stretch did.
+  template <typename I, typename Comp, typename Proj>
+  constexpr auto unique_cheap(
+    I &kept, I &first, const I last, Comp &comp, Proj &proj) -> void {
+    using diff_t = iter_difference_t<I>;
+    constexpr auto hard_flips = 16;
+
+    const auto branching_step = [&] -> bool {
+      const bool keep = not meta::invoke(
+        comp, meta::invoke(proj, *kept), meta::invoke(proj, *first));
+      if (keep) { *++kept = *first; }
+      ++first;
+      return keep;
+    };
+
+    // The element after "kept" has been moved along or removed already, or is
+    // the one being looked at, so it can always be written to.
+    iter_value_t<I> kept_value = *kept;
+    const auto writing_step = [&] -> bool {
+      iter_value_t<I> value = *first;
+      const bool keep = not meta::invoke(
+        comp, meta::invoke(proj, kept_value), meta::invoke(proj, value));
+      kept[1] = value;
+      kept += keep;
+      kept_value = keep ? value : kept_value;
+      ++first;
+      return keep;
+    };
+
+    const auto sample = [&](const auto &step) -> int {
+      const auto count = std::min(last - first, diff_t{branch_sample_size});
+      auto mask = std::uint64_t{0};
+      for (auto i = diff_t{0}; i < count; ++i) {
+        mask |= static_cast<std::uint64_t>(step()) << i;
+      }
+      return count_flips(mask, count);
+    };
+
+    auto always_write = false;
+    while (first != last) {
+      const auto flips = always_write ? sample(writing_step) : sample(branching_step);
+      always_write = flips >= hard_flips;
+
+      const auto stop = first + std::min(last - first, diff_t{branch_stretch_size});
+      if (always_write) {
+        kept_value = *kept;
+        while (first != stop) { writing_step(); }
+      }
+      else {
+        while (first != stop) { branching_step(); }
+      }
+    }
+  }
 }
 
 namespace genex::actions {
@@ -68,7 +130,11 @@ namespace genex::actions {
       }
       if (first == last) { return std::forward<Rng>(rng); }
 
-      for (++first; first != last; ++first) {
+      ++first;
+      if constexpr (algorithms::detail::cheap_elements<iterator_t<Rng>>) {
+        detail::unique_cheap(kept, first, last, comp, proj);
+      }
+      for (; first != last; ++first) {
         if (not meta::invoke(comp, meta::invoke(proj, *kept), meta::invoke(proj, *first))) {
           *++kept = std::move(*first);
         }

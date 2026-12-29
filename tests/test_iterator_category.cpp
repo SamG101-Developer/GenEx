@@ -49,9 +49,12 @@ static_assert(std::random_access_iterator<decltype(
 static_assert(not std::bidirectional_iterator<filtered_t>);
 static_assert(not decrementable<filtered_t>);
 
-// Subtracting positions in the inner iterator would miscount these, or for a reversed iterator give a negative size.
+// Subtracting positions in the inner iterator would give a negative size.
 static_assert(not std::sized_sentinel_for<move_reversed_t, move_reversed_t>);
-static_assert(not std::sized_sentinel_for<strided_t, strided_t>);
+
+// A stride counts its own steps, so it's as strong as a random access iterator it goes over.
+static_assert(std::random_access_iterator<strided_t>);
+static_assert(std::same_as<std::iterator_traits<strided_t>::iterator_category, std::random_access_iterator_tag>);
 
 // A count is an integer, even though an iterator is also weakly incrementable.
 static_assert(std::is_invocable_v<decltype(genex::views::take), std::vector<int>&, int>);

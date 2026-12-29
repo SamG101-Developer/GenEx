@@ -8,10 +8,14 @@
 
 import genex.concepts;
 import genex.to_container;
+import genex.views.drop;
 import genex.views.filter;
 import genex.views.in;
 import genex.views.materialize;
+import genex.views.remove;
+import genex.views.remove_if;
 import genex.views.reverse;
+import genex.views.stride;
 import genex.views.transform;
 import genex.views.zip;
 
@@ -87,4 +91,23 @@ TEST(GenexViewsOwning, RvalueOnBothSidesOutlivesTheStatement) {
   auto rng = make_vec() | genex::views::in(std::vector{2, 4}) | genex::views::transform(twice);
   const auto exp = std::vector{4, 8};
   EXPECT_EQ(rng | genex::to<std::vector>(), exp);
+}
+
+// A view that fills a container its own way should do so over a temporary too, however long the pipeline is.
+TEST(GenexViewsOwning, ToContainerFromTemporary) {
+  constexpr auto is_odd = [](const int x) { return x % 2 != 0; };
+  const auto make = [] { return std::vector{1, 2, 3, 4, 5, 6}; };
+
+  EXPECT_EQ(make() | genex::views::filter(is_odd) | genex::to<std::vector>(), (std::vector{1, 3, 5}));
+  EXPECT_EQ(make() | genex::views::remove_if(is_odd) | genex::to<std::vector>(), (std::vector{2, 4, 6}));
+  EXPECT_EQ(make() | genex::views::remove(3) | genex::to<std::vector>(), (std::vector{1, 2, 4, 5, 6}));
+  EXPECT_EQ(make() | genex::views::stride(2) | genex::to<std::vector>(), (std::vector{1, 3, 5}));
+  EXPECT_EQ(make() | genex::views::drop(1) | genex::views::filter(is_odd) | genex::to<std::vector>(), (std::vector{3, 5}));
+  EXPECT_EQ(make() | genex::views::filter(is_odd) | genex::views::materialize, (std::vector{1, 3, 5}));
+
+  auto owned = make() | genex::views::filter(is_odd);
+  using owned_t = decltype(owned);
+  static_assert(requires(owned_t &rng, std::vector<int> &out) { rng.append_to(out); });
+  const auto moved = std::move(owned);
+  EXPECT_EQ(moved | genex::to<std::vector>(), (std::vector{1, 3, 5}));
 }

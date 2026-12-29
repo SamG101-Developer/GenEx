@@ -4,6 +4,7 @@ module;
 export module genex.views.join_with;
 export import genex.pipe;
 import genex.concepts;
+import genex.detail.inner_range;
 import genex.detail.iterator_ops;
 import genex.iterators.access;
 import genex.iterators.distance;
@@ -16,8 +17,8 @@ namespace genex::views::detail::concepts {
   concept joinable_with_iters =
     std::forward_iterator<I> and
     std::sentinel_for<S, I> and
-    input_range<iter_value_t<I>> and
-    std::convertible_to<New, range_value_t<iter_value_t<I>>>;
+    input_range<genex::detail::inner_range_t<I>> and
+    std::convertible_to<New, range_value_t<genex::detail::inner_range_t<I>>>;
 
   template <typename Rng, typename New>
   concept joinable_with_range =
@@ -37,15 +38,17 @@ namespace genex::views::detail::impl {
     S st;
     New new_value;
     bool use_new = false;
-    iterator_t<iter_value_t<I>> inner_it;
-    sentinel_t<iter_value_t<I>> inner_st;
+    GENEX_NO_UNIQUE_ADDRESS genex::detail::inner_range_holder<I> holder;
+    iterator_t<genex::detail::inner_range_t<I>> inner_it;
+    sentinel_t<genex::detail::inner_range_t<I>> inner_st;
 
-    using value_type = range_value_t<iter_value_t<I>>;
+    using value_type = range_value_t<genex::detail::inner_range_t<I>>;
     using reference = std::common_reference_t<
-      range_reference_t<iter_value_t<I>>, const New&>;
+      range_reference_t<genex::detail::inner_range_t<I>>, const New&>;
     using difference_type = iter_difference_t<I>;
     using iterator_category = std::conditional_t<
-      std::forward_iterator<I>,
+      not genex::detail::inner_range_holder<I>::owns and
+        std::forward_iterator<iterator_t<genex::detail::inner_range_t<I>>>,
       std::forward_iterator_tag,
       std::input_iterator_tag>;
     using iterator_concept = iterator_category;
@@ -80,8 +83,10 @@ namespace genex::views::detail::impl {
     }
 
     GENEX_INLINE friend constexpr auto operator==(
-      const join_with_iterator &self, const join_with_iterator &that) -> bool {
-      return self.it == that.it;
+      const join_with_iterator &self, const join_with_iterator &that) -> bool
+    requires std::equality_comparable<iterator_t<genex::detail::inner_range_t<I>>> {
+      return self.it == that.it and self.use_new == that.use_new
+        and self.inner_it == that.inner_it;
     }
 
     GENEX_INLINE friend constexpr auto operator==(
@@ -100,13 +105,14 @@ namespace genex::views::detail::impl {
   private:
     constexpr auto fwd_to_valid() -> void {
       while (it != st) {
-        inner_it = iterators::begin(*it);
-        inner_st = iterators::end(*it);
+        auto &&inner = holder.load(it);
+        inner_it = iterators::begin(inner);
+        inner_st = iterators::end(inner);
         if (inner_it != inner_st) { return; }
         ++it;
       }
-      inner_it = iterator_t<iter_value_t<I>>{};
-      inner_st = sentinel_t<iter_value_t<I>>{};
+      inner_it = iterator_t<genex::detail::inner_range_t<I>>{};
+      inner_st = sentinel_t<genex::detail::inner_range_t<I>>{};
     }
   };
 
@@ -139,8 +145,9 @@ namespace genex::views::detail::impl {
       auto total_size = 0z;
       auto last_is_empty = true;
       for (auto cur = it; cur != st; ++cur) {
+        auto &&inner = *cur;
         const auto inner_size = iterators::distance(
-          iterators::begin(*cur), iterators::end(*cur));
+          iterators::begin(inner), iterators::end(inner));
         last_is_empty = inner_size == 0;
         if (not last_is_empty) { total_size += inner_size + 1z; }
       }

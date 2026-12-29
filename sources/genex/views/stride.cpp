@@ -5,6 +5,7 @@ export module genex.views.stride;
 export import genex.pipe;
 import genex.concepts;
 import genex.detail.iterator_ops;
+import genex.detail.step_count;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
 import genex.iterators.next;
@@ -23,6 +24,13 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     forward_range<Rng> and
     strideable_iters<iterator_t<Rng>, sentinel_t<Rng>, Int>;
+
+  /// Whether any position can be worked out from its index alone.
+  template <typename I, typename S, typename Int>
+  concept randomly_strideable_iters =
+    strideable_iters<I, S, Int> and
+    std::random_access_iterator<I> and
+    std::sized_sentinel_for<S, I>;
 }
 
 namespace genex::views::detail::impl {
@@ -36,14 +44,6 @@ namespace genex::views::detail::impl {
     S st;
     Int step;
 
-    static constexpr auto has_last_step =
-      std::random_access_iterator<I>
-      and std::same_as<I, S>
-      and std::sized_sentinel_for<S, I>;
-
-    GENEX_NO_UNIQUE_ADDRESS std::conditional_t<
-      has_last_step, I, std::type_identity<I>> last_step{};
-
     using value_type = iter_value_t<I>;
     using reference = iter_reference_t<I>;
     using difference_type = iter_difference_t<I>;
@@ -54,25 +54,13 @@ namespace genex::views::detail::impl {
 
     GENEX_INLINE constexpr stride_iterator(I first, S last, Int step) :
       it(std::move(first)), st(std::move(last)), step(step) {
-      if constexpr (has_last_step) {
-        const auto left = iterators::distance(it, st);
-        last_step = it + (left > step ? left - step : 0);
-      }
     }
 
     /// The step is bounded by the sentinel, so overshooting the end of a range
     /// whose length is not a multiple of the step lands exactly on the end
     /// rather than running past it.
     GENEX_INLINE constexpr auto next() -> void {
-      if constexpr (has_last_step) {
-        if (it < last_step) [[likely]] {
-          it += static_cast<iter_difference_t<I>>(step);
-        }
-        else { it = st; }
-      }
-      else {
-        it = iterators::next(it, static_cast<iter_difference_t<I>>(step), st);
-      }
+      it = iterators::next(it, static_cast<iter_difference_t<I>>(step), st);
     }
 
     GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
@@ -90,6 +78,59 @@ namespace genex::views::detail::impl {
     }
   };
 
+  /// The inner iterator stays where it started, so there's no overshooting the
+  /// end to look out for. Counting steps rather than elements means that
+  /// comparing or subtracting two positions, as sorting does, needs no division.
+  template <typename I, typename S, typename Int>
+  requires concepts::randomly_strideable_iters<I, S, Int>
+  struct stride_iterator<I, S, Int> :
+    genex::detail::iterator_ops<stride_iterator<I, S, Int>> {
+    I it;
+    iter_difference_t<I> index;
+    iter_difference_t<I> step;
+
+    using value_type = iter_value_t<I>;
+    using reference = iter_reference_t<I>;
+    using difference_type = iter_difference_t<I>;
+    using iterator_concept = std::random_access_iterator_tag;
+    using iterator_category = legacy_iter_category_t<
+      reference, iterator_concept>;
+
+    GENEX_INLINE constexpr stride_iterator() = default;
+
+    GENEX_INLINE constexpr stride_iterator(
+      I first, S last, Int step, const difference_type index = 0) :
+      it(std::move(first)), index(index),
+      step(genex::detail::bounded_step(last - it, step)) {
+    }
+
+    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
+      return it[index * step];
+    }
+
+    GENEX_INLINE constexpr auto next() -> void {
+      ++index;
+    }
+
+    GENEX_INLINE constexpr auto prev() -> void {
+      --index;
+    }
+
+    GENEX_INLINE constexpr auto advance_by(const difference_type n) -> void {
+      index += n;
+    }
+
+    GENEX_INLINE constexpr auto distance_to(
+      const stride_iterator &that) const -> difference_type {
+      return that.index - index;
+    }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const stride_iterator &self, const stride_iterator &that) -> bool {
+      return self.index == that.index;
+    }
+  };
+
   template <typename I, typename S, typename Int>
   requires concepts::strideable_iters<I, S, Int>
   struct stride_view : view_base {
@@ -104,6 +145,11 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto begin() const {
       return stride_iterator<I, S, Int>(it, st, step);
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires concepts::randomly_strideable_iters<I, S, Int> {
+      return stride_iterator<I, S, Int>(it, st, step, size());
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
@@ -127,7 +173,7 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const
       requires requires { iterators::distance(it, st); } {
-      return (iterators::distance(it, st) + step - 1) / step;
+      return genex::detail::step_count(iterators::distance(it, st), step);
     }
   };
 }

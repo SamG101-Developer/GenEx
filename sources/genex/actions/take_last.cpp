@@ -5,9 +5,8 @@ export module genex.actions.take_last;
 export import genex.pipe;
 import genex.actions.erase;
 import genex.concepts;
+import genex.detail.before_end;
 import genex.iterators.access;
-import genex.iterators.distance;
-import genex.iterators.next;
 import genex.meta;
 import std;
 
@@ -26,13 +25,8 @@ namespace genex::actions {
     GENEX_INLINE constexpr auto operator()(
       Rng &&rng, const Int n) const -> Rng {
       GENEX_ASSERT(n >= 0);
-      const auto len = iterators::distance(
-        iterators::begin(rng), iterators::end(rng));
-      const auto count = std::min(static_cast<std::ptrdiff_t>(n), len);
-      const auto m = static_cast<range_difference_t<Rng>>(len - count);
       actions::erase(
-        rng, iterators::begin(rng),
-        iterators::next(iterators::begin(rng), m));
+        rng, iterators::begin(rng), genex::detail::before_end(rng, n));
       return std::forward<Rng>(rng);
     }
 

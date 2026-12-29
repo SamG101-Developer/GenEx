@@ -5,6 +5,8 @@ export module genex.views.take;
 export import genex.pipe;
 import genex.concepts;
 import genex.detail.counted_iterator;
+import genex.detail.sized_slice;
+import genex.iterators.access;
 import genex.iterators.iter_pair;
 import genex.meta;
 import genex.span;
@@ -35,9 +37,17 @@ namespace genex::views {
       I first, S last, const Int n) const noexcept(
       SAFE_CTOR(genex::span<iter_element_t<I>>, I, I) and
       SAFE_MOVE(I) and SAFE_MOVE(S) and SAFE_MOVE(Int)) {
-      const auto count = std::min(
-        static_cast<iter_difference_t<I>>(n), last - first);
+      const auto count = genex::detail::bounded_count(n, last - first);
       return genex::span<iter_element_t<I>>(first, first + count);
+    }
+
+    template <typename I, typename S, typename Int>
+    requires detail::concepts::takeable_iters<I, S, Int>
+      and std::sized_sentinel_for<S, I>
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
+      I first, S last, const Int n) const {
+      const auto count = genex::detail::bounded_count(n, last - first);
+      return genex::detail::counted_subrange(std::move(first), count);
     }
 
     template <typename I, typename S, typename Int>
@@ -61,9 +71,28 @@ namespace genex::views {
       SAFE_CTOR(genex::span<range_element_t<Rng>>, iterator_t<Rng>, iterator_t<Rng>) and
       SAFE_MOVE(Int)) {
       auto [first, last] = iterators::iter_pair(rng);
-      const auto count = std::min(
-        static_cast<range_difference_t<Rng>>(n), last - first);
+      const auto count = genex::detail::bounded_count(n, last - first);
       return genex::span<range_element_t<Rng>>(first, first + count);
+    }
+
+    template <typename Rng, typename Int>
+    requires detail::concepts::takeable_range<Rng, Int>
+      and std::sized_sentinel_for<sentinel_t<Rng>, iterator_t<Rng>>
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
+      Rng &&rng, const Int n) const {
+      auto [first, last] = iterators::iter_pair(rng);
+      const auto count = genex::detail::bounded_count(n, last - first);
+      return genex::detail::counted_subrange(std::move(first), count);
+    }
+
+    template <typename Rng, typename Int>
+    requires detail::concepts::takeable_range<Rng, Int>
+      and genex::detail::sized_container<Rng>
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
+      Rng &&rng, const Int n) const {
+      const auto size = static_cast<range_difference_t<Rng>>(rng.size());
+      return genex::detail::counted_subrange(
+        iterators::begin(rng), genex::detail::bounded_count(n, size));
     }
 
     template <typename Rng, typename Int>

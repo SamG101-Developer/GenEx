@@ -1,5 +1,6 @@
 export module genex.detail.keep_if;
 import genex.concepts;
+import genex.detail.branch_sample;
 import genex.detail.partition_impl;
 import genex.iterators.access;
 import std;
@@ -40,8 +41,8 @@ namespace genex::actions::detail {
       // will be mispredicted enough to cost more than the writes do. What's at
       // "dest" has already been moved along or removed, so it can be overwritten.
       using diff_t = iter_difference_t<iterator_t<Rng>>;
-      constexpr auto sample = diff_t{64};
-      constexpr auto stretch = diff_t{1024};
+      constexpr auto sample = diff_t{branch_sample_size};
+      constexpr auto stretch = diff_t{branch_stretch_size};
       constexpr auto hard_flips = 8;
       while (first != last) {
         const auto sampled = std::min(last - first, sample);
@@ -49,8 +50,7 @@ namespace genex::actions::detail {
         for (auto i = diff_t{0}; i < sampled; ++i) {
           mask |= static_cast<std::uint64_t>(static_cast<bool>(keep(first[i]))) << i;
         }
-        const auto pairs = sampled > 1 ? ~std::uint64_t{0} >> (65 - sampled) : std::uint64_t{0};
-        const auto hard = std::popcount((mask ^ (mask >> 1)) & pairs) >= hard_flips;
+        const auto hard = count_flips(mask, sampled) >= hard_flips;
         for (; mask != 0; mask &= mask - 1) {
           *dest = first[static_cast<diff_t>(std::countr_zero(mask))];
           ++dest;

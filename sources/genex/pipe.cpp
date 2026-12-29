@@ -89,6 +89,14 @@ namespace genex::detail {
       return meta::invoke(self.m_adaptor, self.m_base).reserve_hint();
     }
 
+    /// Some views have a faster way to fill a container than being iterated
+    /// over.
+    template <typename Self, typename Out>
+    requires requires(Self &s, Out &out) { meta::invoke(s.m_adaptor, s.m_base).append_to(out); }
+    GENEX_INLINE constexpr auto append_to(this Self &&self, Out &out) -> void {
+      meta::invoke(self.m_adaptor, self.m_base).append_to(out);
+    }
+
     GENEX_INLINE constexpr auto base() && -> Base {
       return std::forward<Base>(m_base);
     }
