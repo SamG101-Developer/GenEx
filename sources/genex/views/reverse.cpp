@@ -34,8 +34,12 @@ namespace genex::views::detail::impl {
     using value_type = iter_value_t<I>;
     using reference = iter_reference_t<I>;
     using difference_type = iter_difference_t<I>;
-    using iterator_category = std::bidirectional_iterator_tag;
-    using iterator_concept = iterator_category;
+    using iterator_concept = std::conditional_t<
+      std::random_access_iterator<I>,
+      std::random_access_iterator_tag, std::bidirectional_iterator_tag>;
+    using iterator_category = std::conditional_t<
+      std::is_lvalue_reference_v<reference>,
+      iterator_concept, std::bidirectional_iterator_tag>;
 
     GENEX_INLINE constexpr reverse_iterator() = default;
 
@@ -59,6 +63,12 @@ namespace genex::views::detail::impl {
     GENEX_INLINE friend constexpr auto operator==(
       const reverse_iterator &self, const reverse_iterator &that) -> bool {
       return self.it == that.it;
+    }
+
+    GENEX_INLINE constexpr auto advance_by(
+      const difference_type n) -> void
+    requires std::random_access_iterator<I> {
+      it -= n;
     }
 
     GENEX_INLINE constexpr auto distance_to(
