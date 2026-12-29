@@ -76,6 +76,22 @@ vec | genex::parallel::for_each(f, genex::parallel::params{.threads = 4, .thresh
 `genex::iterators` provides a common way to reach a range's iterators, such as `begin` and `end`, whichever way the
 container provides them.
 
+## Hashing
+
+`genex::hash<T>` is a fast, high-quality hash based on wyhash, the same scheme `ankerl::unordered_dense` uses. It covers
+integers, enums, floats, pointers, smart pointers, strings, pairs and tuples, ranges of hashable elements, and anything
+`std::hash` covers. Every output bit depends on every input bit, so it marks itself `is_avalanching`, and string hashes are
+transparent.
+
+```cpp
+auto m = std::unordered_map<std::string, int, genex::hash<std::string>, std::equal_to<>>{};
+m.find(std::string_view{"key"});  // No temporary string is built.
+```
+
+Strings, string views and contiguous ranges of integers hash their bytes, so `"abc"`, `std::string_view{"abc"}` and
+`std::vector<char>{'a', 'b', 'c'}` all hash the same. Hashes can be computed at compile time, and match the runtime
+result. Specialise `genex::hash` for your own types, using `genex::hash_combine` to fold together the members' hashes.
+
 ## License
 
 GenEx is licensed under the [Boost Software License 1.0](LICENSE).
