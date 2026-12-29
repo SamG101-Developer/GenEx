@@ -23,13 +23,15 @@ namespace genex::actions {
     requires detail::concepts::sliceable_range<Rng, Int>
     GENEX_INLINE constexpr auto operator()(
       Rng &&rng, Int from, Int to) const -> Rng {
+      // The tail goes first, so that erasing the front only moves what's kept.
+      actions::erase(
+        rng, iterators::next(
+          iterators::next(iterators::begin(rng), from, iterators::end(rng)),
+          to - from, iterators::end(rng)),
+        iterators::end(rng));
       actions::erase(
         rng, iterators::begin(rng),
         iterators::next(iterators::begin(rng), from, iterators::end(rng)));
-      actions::erase(
-        rng, iterators::next(
-          iterators::begin(rng), to - from, iterators::end(rng)),
-        iterators::end(rng));
       return std::forward<Rng>(rng);
     }
 
