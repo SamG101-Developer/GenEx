@@ -147,17 +147,28 @@ namespace {
   }
 
   // Shuffled with a fixed seed, so a sort has real work to do and each run sees the same data.
-  auto shuffled() -> offset_vector<int> {
-    auto data = vec();
+  // A branch predictor can memorize an input that's repeated every iteration, and how much of one depends on the CPU.
+  // That makes branching code look far better than it is on data it hasn't seen, so these are too many to memorize.
+  template <typename Rng>
+  auto shuffles() -> std::vector<Rng> {
+    auto versions = std::vector<Rng>();
     auto engine = std::mt19937(42);
-    std::shuffle(data.begin(), data.end(), engine);
-    return data;
+    auto data = vec();
+    for (auto i = 0; i < 64; ++i) {
+      std::shuffle(data.begin(), data.end(), engine);
+      versions.emplace_back(data.begin(), data.end());
+    }
+    return versions;
   }
 
-  auto shuffled_lst() -> std::list<int> {
-    const auto data = shuffled();
-    return {data.begin(), data.end()};
+  auto search_keys() -> std::vector<int> {
+    auto engine = std::mt19937(42);
+    auto keys = std::vector<int>(4096);
+    for (auto &key : keys) { key = static_cast<int>(engine() % size); }
+    return keys;
   }
+
+  const auto searched = vec();
 
   auto points() -> offset_vector<Point> {
     auto data = offset_vector<Point>(size);
@@ -186,12 +197,36 @@ namespace {
   }                                                              \
   BENCHMARK(BM_Genex_V2_Algo##Name)
 
+// The same, but "data" is a different one of "Versions()" each time.
+#define GENEX_BENCH_ALGO_UNSEEN(Name, Versions, RangesExpr, GenexExpr) \
+  static void BM_StdRanges_Algo##Name(benchmark::State &state) {       \
+    const auto versions = Versions();                                  \
+    auto next = 0uz;                                                   \
+    for (auto _ : state) {                                             \
+      const auto &data = versions[next++ % versions.size()];           \
+      auto result = RangesExpr;                                        \
+      benchmark::DoNotOptimize(result);                                \
+    }                                                                  \
+  }                                                                    \
+  BENCHMARK(BM_StdRanges_Algo##Name);                                  \
+  static void BM_Genex_V2_Algo##Name(benchmark::State &state) {        \
+    const auto versions = Versions();                                  \
+    auto next = 0uz;                                                   \
+    for (auto _ : state) {                                             \
+      const auto &data = versions[next++ % versions.size()];           \
+      auto result = GenexExpr;                                         \
+      benchmark::DoNotOptimize(result);                                \
+    }                                                                  \
+  }                                                                    \
+  BENCHMARK(BM_Genex_V2_Algo##Name)
+
 GENEX_BENCH_ALGO(AllOf, vec, ranges::all_of(data, always), genex::all_of(data, always));
 GENEX_BENCH_ALGO(AnyOf, vec, ranges::any_of(data, never), genex::any_of(data, never));
 GENEX_BENCH_ALGO(NoneOf, vec, ranges::none_of(data, never), genex::none_of(data, never));
 GENEX_BENCH_ALGO(AllOf_List, lst, ranges::all_of(data, always), genex::all_of(data, always));
 
-GENEX_BENCH_ALGO(BinarySearch, vec, ranges::binary_search(data, size - 1), genex::binary_search(data, size - 1));
+GENEX_BENCH_ALGO_UNSEEN(
+  BinarySearch, search_keys, ranges::binary_search(searched, data), genex::binary_search(searched, data));
 GENEX_BENCH_ALGO(Contains, vec, ranges::contains(data, size - 1), genex::contains(data, size - 1));
 GENEX_BENCH_ALGO(ContainsIf, vec, ranges::any_of(data, is_last), genex::contains_if(data, is_last));
 
@@ -244,9 +279,12 @@ GENEX_BENCH_ALGO(MaxElement_List, lst, *ranges::max_element(data), genex::max_el
 GENEX_BENCH_ALGO(MaxElement_Proj, points, ranges::max_element(data, {}, &Point::x)->x, genex::max_element(data, {}, &Point::x).x);
 
 // genex::sorted returns a sorted copy, so these are the same thing with range-v3: copy, then sort.
-GENEX_BENCH_ALGO(Sorted, shuffled, [&] { auto copy = data; ranges::sort(copy); return copy; }(), genex::sorted(data));
-GENEX_BENCH_ALGO(
-  Sorted_List, shuffled_lst,
+GENEX_BENCH_ALGO_UNSEEN(
+  Sorted, shuffles<offset_vector<int>>,
+  [&] { auto copy = data; ranges::sort(copy); return copy; }(),
+  genex::sorted(data));
+GENEX_BENCH_ALGO_UNSEEN(
+  Sorted_List, shuffles<std::list<int>>,
   [&] { auto copy = std::vector<int>(data.begin(), data.end()); ranges::sort(copy); return copy; }(),
   genex::sorted(data));
 
