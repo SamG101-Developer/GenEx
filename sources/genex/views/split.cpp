@@ -3,8 +3,10 @@ module;
 
 export module genex.views.split;
 export import genex.pipe;
+import genex.algorithms.find;
 import genex.concepts;
 import genex.detail.iterator_ops;
+import genex.detail.libc_scan;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
 import genex.meta;
@@ -24,6 +26,14 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     forward_range<Rng> and
     splittable_iters<iterator_t<Rng>, sentinel_t<Rng>, E>;
+
+  /// Whether separators can be counted several at a time.
+  template <typename I, typename S, typename E>
+  concept block_countable_iters =
+    splittable_iters<I, S, E> and
+    genex::detail::libc_scannable_iters<I, S, iter_value_t<I>> and
+    std::is_arithmetic_v<iter_value_t<I>> and
+    std::is_arithmetic_v<E>;
 }
 
 namespace genex::views::detail::impl {
@@ -71,13 +81,49 @@ namespace genex::views::detail::impl {
     }
 
   private:
+    /// This goes to libc where it can, even for short fields. There, the call
+    /// costs about as much as mispredicting where a loop would have stopped.
     constexpr auto seek_field_end() -> void {
-      field_end = it;
-      while (field_end != st and not operations::eq{}(*field_end, elem)) {
-        ++field_end;
-      }
+      field_end = genex::find(it, st, elem);
     }
   };
+
+  /// How many fields there are. Every separator ends one, and so does the end
+  /// of the range, unless there's nothing after the last separator.
+  template <typename I, typename S, typename E>
+  constexpr auto count_fields(I first, const S last, const E &elem) -> std::ptrdiff_t {
+    auto fields = 0z;
+    auto in_field = false;
+    for (; first != last; ++first) {
+      in_field = not operations::eq{}(*first, elem);
+      if (not in_field) { ++fields; }
+    }
+    return in_field ? fields + 1z : fields;
+  }
+
+  /// Counting in something as small as a byte lets more elements be compared
+  /// at once, so it's done a block at a time to stop that overflowing.
+  template <typename I, typename S, typename E>
+  requires concepts::block_countable_iters<I, S, E>
+  constexpr auto count_fields(I first, const S last, const E &elem) -> std::ptrdiff_t {
+    using count_t = std::conditional_t<
+      sizeof(iter_value_t<I>) == 1, std::uint8_t, std::uint32_t>;
+    constexpr auto block = iter_difference_t<I>(255);
+
+    if (first == last) { return 0z; }
+    const auto value = elem;
+    auto fields = 0z;
+    while (first != last) {
+      auto count = count_t(0);
+      const auto stop = first + std::min(
+        static_cast<iter_difference_t<I>>(last - first), block);
+      for (; first != stop; ++first) {
+        count += static_cast<count_t>(*first == value);
+      }
+      fields += count;
+    }
+    return *(first - 1) == value ? fields : fields + 1z;
+  }
 
   template <typename I, typename S, typename E>
   requires detail::concepts::splittable_iters<I, S, E>
@@ -101,13 +147,7 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const
       requires requires { iterators::distance(it, st); } {
-      auto fields = 0z;
-      auto in_field = false;
-      for (auto cur = it; cur != st; ++cur) {
-        in_field = not operations::eq{}(*cur, elem);
-        if (not in_field) { ++fields; }
-      }
-      return in_field ? fields + 1z : fields;
+      return count_fields(it, st, elem);
     }
   };
 }
