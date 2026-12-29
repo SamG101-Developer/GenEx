@@ -236,6 +236,106 @@ namespace genex::views::detail::impl {
     }
   };
 
+  /// Copying elements that aren't trivial is expensive, a string's allocates. So
+  /// forward iterators wait on the element they've stopped at instead, and "at"
+  /// records which of them to read it from.
+  template <
+    set_op Op, typename I1, typename S1, typename I2, typename S2,
+    typename Comp, typename Proj1, typename Proj2>
+  requires concepts::set_algorithmicable_iters<
+    I1, S1, I2, S2, Comp, Proj1, Proj2> and
+    std::forward_iterator<I1> and std::forward_iterator<I2> and
+    (not std::is_trivially_copyable_v<std::common_type_t<iter_value_t<I1>, iter_value_t<I2>>>)
+  struct set_iterator<Op, I1, S1, I2, S2, Comp, Proj1, Proj2> :
+    genex::detail::iterator_ops<set_iterator<
+      Op, I1, S1, I2, S2, Comp, Proj1, Proj2>> {
+    enum class side : unsigned char { none, first, second, both };
+
+    I1 it1;
+    S1 st1;
+    I2 it2;
+    S2 st2;
+    GENEX_NO_UNIQUE_ADDRESS Comp comp;
+    GENEX_NO_UNIQUE_ADDRESS Proj1 proj1;
+    GENEX_NO_UNIQUE_ADDRESS Proj2 proj2;
+    side at = side::none;
+
+    using value_type = std::common_type_t<
+      iter_value_t<I1>, iter_value_t<I2>>;
+    using reference = std::common_reference_t<
+      iter_reference_t<I1>, iter_reference_t<I2>>;
+    using difference_type = std::common_type_t<
+      iter_difference_t<I1>, iter_difference_t<I2>>;
+    using iterator_category = std::input_iterator_tag;
+    using iterator_concept = iterator_category;
+
+    GENEX_INLINE constexpr set_iterator() = default;
+
+    GENEX_INLINE constexpr set_iterator(
+      I1 first1, S1 last1, I2 first2, S2 last2,
+      Comp comp, Proj1 proj1, Proj2 proj2) :
+      it1(std::move(first1)), st1(std::move(last1)),
+      it2(std::move(first2)), st2(std::move(last2)),
+      comp(std::move(comp)), proj1(std::move(proj1)), proj2(std::move(proj2)) {
+      settle();
+    }
+
+    GENEX_INLINE constexpr auto next() -> void {
+      if (at != side::second) { ++it1; }
+      if (at != side::first) { ++it2; }
+      settle();
+    }
+
+    GENEX_INLINE constexpr auto deref() const -> reference {
+      if constexpr (Op == set_op::difference or Op == set_op::intersection) {
+        return static_cast<reference>(*it1);
+      }
+      else {
+        return at == side::second
+          ? static_cast<reference>(*it2) : static_cast<reference>(*it1);
+      }
+    }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const set_iterator &self, const set_iterator &that) -> bool {
+      return self.it1 == that.it1 and self.it2 == that.it2;
+    }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const set_iterator &self, set_algorithm_sentinel) -> bool {
+      return self.at == side::none;
+    }
+
+  private:
+    GENEX_INLINE constexpr auto settle() -> void {
+      constexpr auto keeps_first = Op != set_op::intersection;
+      constexpr auto keeps_second = Op == set_op::union_ or Op == set_op::symmetric_difference;
+      constexpr auto keeps_both = Op == set_op::union_ or Op == set_op::intersection;
+      while (true) {
+        if (it1 == st1) {
+          at = keeps_second and it2 != st2 ? side::second : side::none;
+          return;
+        }
+        if (it2 == st2) {
+          at = keeps_first ? side::first : side::none;
+          return;
+        }
+        if (meta::invoke(comp, meta::invoke(proj1, *it1), meta::invoke(proj2, *it2))) {
+          if constexpr (keeps_first) { at = side::first; return; }
+          else { ++it1; }
+        }
+        else if (meta::invoke(comp, meta::invoke(proj2, *it2), meta::invoke(proj1, *it1))) {
+          if constexpr (keeps_second) { at = side::second; return; }
+          else { ++it2; }
+        }
+        else {
+          if constexpr (keeps_both) { at = side::both; return; }
+          else { ++it1; ++it2; }
+        }
+      }
+    }
+  };
+
   template <
     set_op Op, typename I1, typename S1, typename I2, typename S2,
     typename Comp, typename Proj1, typename Proj2>
