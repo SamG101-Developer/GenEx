@@ -45,7 +45,7 @@ namespace genex::views::detail::impl {
       range_reference_t<iter_value_t<I>>, const New&>;
     using difference_type = iter_difference_t<I>;
     using iterator_category = std::conditional_t<
-      std::forward_iterator<I>,
+      std::forward_iterator<iterator_t<iter_value_t<I>>>,
       std::forward_iterator_tag,
       std::input_iterator_tag>;
     using iterator_concept = iterator_category;
@@ -80,8 +80,10 @@ namespace genex::views::detail::impl {
     }
 
     GENEX_INLINE friend constexpr auto operator==(
-      const join_with_iterator &self, const join_with_iterator &that) -> bool {
-      return self.it == that.it;
+      const join_with_iterator &self, const join_with_iterator &that) -> bool
+    requires std::equality_comparable<iterator_t<iter_value_t<I>>> {
+      return self.it == that.it and self.use_new == that.use_new
+        and self.inner_it == that.inner_it;
     }
 
     GENEX_INLINE friend constexpr auto operator==(

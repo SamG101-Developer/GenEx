@@ -31,8 +31,10 @@ namespace genex::views::detail::impl {
   requires concepts::joinable_iters<I, S>
   struct join_iterator : genex::detail::iterator_ops<join_iterator<I, S>> {
     static constexpr bool ref_is_glvalue = std::is_reference_v<iter_reference_t<I>>;
+    static constexpr bool inner_outlives_ref =
+      ref_is_glvalue or non_dangling_range<iter_value_t<I>>;
     using inner_cache_t = std::conditional_t<
-      ref_is_glvalue, std::monostate, std::shared_ptr<iter_value_t<I>>>;
+      inner_outlives_ref, std::monostate, std::shared_ptr<iter_value_t<I>>>;
 
     I it;
     S st;
@@ -44,7 +46,8 @@ namespace genex::views::detail::impl {
     using reference = range_reference_t<iter_value_t<I>>;
     using difference_type = iter_difference_t<I>;
     using iterator_category = std::conditional_t<
-      ref_is_glvalue and std::forward_iterator<I>,
+      ref_is_glvalue and std::forward_iterator<I> and
+        std::forward_iterator<iterator_t<iter_value_t<I>>>,
       std::forward_iterator_tag,
       std::input_iterator_tag>;
     using iterator_concept = iterator_category;
@@ -71,8 +74,10 @@ namespace genex::views::detail::impl {
     }
 
     GENEX_INLINE friend constexpr auto operator==(
-      const join_iterator &self, const join_iterator &that) -> bool {
-      return self.it == that.it;
+      const join_iterator &self, const join_iterator &that) -> bool
+    requires std::equality_comparable<I>
+      and std::equality_comparable<iterator_t<iter_value_t<I>>> {
+      return self.it == that.it and self.inner_it == that.inner_it;
     }
 
     GENEX_INLINE friend constexpr auto operator==(
@@ -89,6 +94,11 @@ namespace genex::views::detail::impl {
     GENEX_INLINE constexpr auto satisfy_inner() -> decltype(auto)
     requires ref_is_glvalue {
       return (*it);
+    }
+
+    GENEX_INLINE constexpr auto satisfy_inner() -> iter_reference_t<I>
+    requires (not ref_is_glvalue and inner_outlives_ref) {
+      return *it;
     }
 
     constexpr auto fwd_to_valid() -> void {
