@@ -84,19 +84,6 @@ namespace genex::views::detail::impl {
     }
   };
 
-  /// Whether to keep an element. This is a named type because MSVC crashes
-  /// (C1001) on the equivalent lambda in "append_to".
-  template <typename E, typename Proj>
-  struct remove_keep {
-    const E &value;
-    GENEX_NO_UNIQUE_ADDRESS Proj proj;
-
-    template <typename Elem>
-    GENEX_INLINE constexpr auto operator()(Elem &&elem) -> bool {
-      return not operations::eq{}(meta::invoke(proj, elem), value);
-    }
-  };
-
   template <typename I, typename S, typename E, typename Proj>
   requires concepts::removable_iters<I, S, E, Proj>
   struct remove_view : view_base {
@@ -124,7 +111,9 @@ namespace genex::views::detail::impl {
     requires concepts::remove_appendable_iters<I, S, Out>
     constexpr auto append_to(Out &out) const -> void {
       genex::detail::append_kept(
-        it, st, out, remove_keep<E, Proj>{value, proj});
+        it, st, out, [&old = value, project = proj](auto &&elem) mutable -> bool {
+          return not operations::eq{}(meta::invoke(project, elem), old);
+        });
     }
   };
 }

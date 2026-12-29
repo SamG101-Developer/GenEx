@@ -27,7 +27,8 @@ export namespace genex::detail {
     constexpr auto block = diff_t{256};
     iter_value_t<I> buffer[block];
     while (first != last) {
-      auto kept = 0uz;
+      // Not "0uz", which makes MSVC crash (C1001) in the views that call this.
+      auto kept = std::size_t{0};
       const auto stop = first + std::min(static_cast<diff_t>(last - first), block);
       for (; first != stop; ++first) {
         const bool matches = keep(*first);
