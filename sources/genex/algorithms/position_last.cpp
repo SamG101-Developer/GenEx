@@ -2,7 +2,6 @@ module;
 #include <genex/detail/macros.hpp>
 
 export module genex.algorithms.position_last;
-import genex.algorithms.find_if;
 import genex.concepts;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
@@ -28,12 +27,17 @@ namespace genex::algorithms::detail::impl {
     and std::bidirectional_iterator<I> and std::convertible_to<S, I>
   constexpr auto do_position_last(
     I first, S last, Pred pred, Proj proj) -> std::optional<std::size_t> {
+    // Returning from inside the loop, rather than after a "find_if", saves GCC
+    // from also keeping a vector of positions when it vectorizes this.
     const auto rend = std::reverse_iterator<I>(first);
-    auto it = genex::find_if(
-      std::reverse_iterator<I>(static_cast<I>(std::move(last))), rend,
-      std::move(pred), std::move(proj));
-    if (it == rend) { return std::nullopt; }
-    return static_cast<std::size_t>(iterators::distance(first, it.base())) - 1;
+    auto it = std::reverse_iterator<I>(static_cast<I>(std::move(last)));
+    for (; it != rend; ++it) {
+      if (meta::invoke(pred, meta::invoke(proj, *it))) {
+        return static_cast<std::size_t>(
+          iterators::distance(first, it.base())) - 1;
+      }
+    }
+    return std::nullopt;
   }
 
   template <typename I, typename S, typename Pred, typename Proj>
