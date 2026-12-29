@@ -4,6 +4,7 @@ module;
 export module genex.views.remove_if;
 export import genex.pipe;
 import genex.concepts;
+import genex.detail.append_kept;
 import genex.detail.iterator_ops;
 import genex.detail.predicate_iters;
 import genex.iterators.iter_pair;
@@ -23,6 +24,10 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     input_range<Rng> and
     removable_if_iters<iterator_t<Rng>, sentinel_t<Rng>, Pred, Proj>;
+
+  template <typename I, typename S, typename Out>
+  concept remove_if_appendable_iters =
+    genex::detail::block_appendable_iters<I, S, Out>;
 }
 
 namespace genex::views::detail::impl {
@@ -99,6 +104,15 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
       return remove_if_sentinel();
+    }
+
+    template <typename Out>
+    requires concepts::remove_if_appendable_iters<I, S, Out>
+    constexpr auto append_to(Out &out) const -> void {
+      genex::detail::append_kept(
+        it, st, out, [drop = pred, project = proj](auto &&elem) mutable -> bool {
+          return not meta::invoke(drop, meta::invoke(project, elem));
+        });
     }
   };
 }
