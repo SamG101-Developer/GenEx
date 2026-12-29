@@ -25,6 +25,13 @@ namespace genex::views::detail::concepts {
     std::invocable<F&, scan_acc_t<I, F, Init>&, iter_reference_t<I>> and
     std::move_constructible<F>;
 
+  /// Whether "F" can be given the accumulator to reuse, rather than to copy.
+  template <typename I, typename F, typename Acc>
+  concept acc_movable_into =
+    std::invocable<F&, Acc, iter_reference_t<I>> and
+    std::constructible_from<
+      Acc, std::invoke_result_t<F&, Acc, iter_reference_t<I>>>;
+
   template <typename Rng, typename F, typename Init>
   concept scannable_range =
     non_dangling_range<Rng> and
@@ -70,15 +77,18 @@ namespace genex::views::detail::impl {
       op(std::move(fn)), acc(std::move(seed)) {
       if (it == st) { acc.reset(); }
       else if (acc.has_value()) {
-        acc = meta::invoke(*op, *acc, *it);
+        accumulate();
       }
-      else { acc.emplace(*it); }
+      else if constexpr (
+        std::constructible_from<Acc, iter_reference_t<I>>) {
+        acc.emplace(*it);
+      }
     }
 
     GENEX_INLINE constexpr auto next() -> void {
       ++it;
       if (it == st) { acc.reset(); }
-      else { acc = meta::invoke(*op, *acc, *it); }
+      else { accumulate(); }
     }
 
     GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
@@ -93,6 +103,17 @@ namespace genex::views::detail::impl {
     GENEX_INLINE friend constexpr auto operator==(
       const scan_iterator &self, scan_sentinel) -> bool {
       return self.it == self.st;
+    }
+
+  private:
+    /// The operation may return a reference to the accumulator it was given, so
+    /// the result is held separately before being assigned back. Moving from
+    /// itself would leave a container empty.
+    GENEX_INLINE constexpr auto accumulate() -> void {
+      if constexpr (concepts::acc_movable_into<I, F, Acc>) {
+        acc = static_cast<Acc>(meta::invoke(*op, std::move(*acc), *it));
+      }
+      else { acc = meta::invoke(*op, *acc, *it); }
     }
   };
 
