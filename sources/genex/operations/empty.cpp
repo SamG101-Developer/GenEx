@@ -3,7 +3,7 @@ module;
 
 export module genex.operations.empty;
 import genex.concepts;
-import genex.operations.size;
+import genex.iterators.access;
 
 namespace genex::operations::detail::concepts {
   template <typename Rng>
@@ -16,7 +16,7 @@ namespace genex::operations::detail::concepts {
     has_member_empty<Rng>;
 
   template <typename Rng>
-  concept emptyable_select_size =
+  concept emptyable_select_iters =
     emptyable_range<Rng> and
     not has_member_empty<Rng>;
 }
@@ -32,11 +32,11 @@ namespace genex::operations {
     }
 
     template <typename Rng>
-    requires detail::concepts::emptyable_select_size<Rng>
+    requires detail::concepts::emptyable_select_iters<Rng>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Rng &&rng) const noexcept(
-      SAFE_NOEX(operations::size(rng))) -> bool {
-      return operations::size(rng) == 0;
+      SAFE_NOEX(static_cast<bool>(iterators::begin(rng) == iterators::end(rng)))) -> bool {
+      return iterators::begin(rng) == iterators::end(rng);
     }
   };
 
