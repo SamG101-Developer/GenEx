@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <vector>
 
 import genex.algorithms.find;
 import genex.algorithms.find_if;
@@ -122,4 +123,20 @@ TEST(GenexAlgosFindLastIfNot, FindLastIfNotElementExistsInGenerator) {
   auto vec = std::vector{1, 2, 3, 4, 5, 6, 3} | genex::views::view | genex::views::materialize;
   const auto it = genex::find_last_if_not(vec, [](const int v) { return v % 2 == 0; });
   EXPECT_EQ(*it, 3);
+}
+
+// These have to match what comparing each element to the value would give, whichever way the types convert.
+TEST(GenexAlgosFind, OtherIntegerTypes) {
+  const auto bytes = std::vector<unsigned char>{1, 255, 3};
+  EXPECT_EQ(genex::find(bytes, 255) - bytes.begin(), 1);
+  EXPECT_EQ(genex::find(bytes, 257), bytes.end());
+  EXPECT_EQ(genex::find(bytes, -1), bytes.end());
+
+  const auto chars = std::vector<signed char>{1, -1, 3};
+  EXPECT_EQ(genex::find(chars, -1) - chars.begin(), 1);
+  EXPECT_EQ(genex::find(chars, 255), chars.end());
+
+  const auto uints = std::vector<unsigned>{1, 4294967295u};
+  EXPECT_EQ(genex::find(uints, -1) - uints.begin(), 1);
+  EXPECT_EQ(genex::find(uints, -1ll), uints.end());
 }

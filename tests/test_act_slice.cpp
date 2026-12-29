@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <list>
 #include <set>
 #include <vector>
@@ -89,4 +90,19 @@ TEST(GenexActionsSlice, OtherContainers) {
 TEST(GenexActionsSlice, OnAnRvalue) {
   const auto vec = make_vec() | genex::actions::slice(1, 3);
   EXPECT_EQ(vec, (std::vector{1, 2}));
+}
+
+TEST(GenexActionsSlice, EveryBound) {
+  const auto src = std::vector{1, 2, 3, 4, 5};
+  for (auto from = 0; from < 8; ++from) {
+    for (auto to = from; to < 9; ++to) {
+      const auto exp = std::vector<int>(src.begin() + std::min(from, 5), src.begin() + std::min(to, 5));
+      auto vec = src;
+      auto lst = std::list<int>(src.begin(), src.end());
+      vec |= genex::actions::slice(from, to);
+      lst |= genex::actions::slice(from, to);
+      EXPECT_EQ(vec, exp);
+      EXPECT_EQ(std::vector<int>(lst.begin(), lst.end()), exp);
+    }
+  }
 }

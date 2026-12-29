@@ -21,6 +21,7 @@ namespace {
   using transformed_list_t = decltype(genex::views::transform(std::declval<list_t&>(), twice).begin());
   using cycled_t = decltype(genex::views::cycle(std::declval<vec_t&>()).begin());
   using reversed_t = decltype(genex::views::reverse(std::declval<vec_t&>()).begin());
+  using reversed_list_t = decltype(genex::views::reverse(std::declval<list_t&>()).begin());
   using enumerated_t = decltype(genex::views::enumerate(std::declval<vec_t&>()).begin());
   using iota_t = decltype(genex::views::iota(0, 10, 2).begin());
   using zipped_t = decltype(genex::views::zip(std::declval<vec_t&>(), std::declval<vec_t&>()).begin());
@@ -41,10 +42,10 @@ static_assert(not std::sized_sentinel_for<transformed_list_t, transformed_list_t
 static_assert(std::bidirectional_iterator<cycled_t>);
 static_assert(not addable<cycled_t>);
 
-// A reverse can be measured, but only claims what it needs to.
-static_assert(std::bidirectional_iterator<reversed_t>);
-static_assert(std::sized_sentinel_for<reversed_t, reversed_t>);
-static_assert(not addable<reversed_t>);
+// A reverse is as strong as what it reverses, up to random access.
+static_assert(std::random_access_iterator<reversed_t>);
+static_assert(std::bidirectional_iterator<reversed_list_t>);
+static_assert(not addable<reversed_list_t>);
 
 // These do everything a random access iterator needs, including n + it and the ordering operators.
 static_assert(std::random_access_iterator<enumerated_t>);
