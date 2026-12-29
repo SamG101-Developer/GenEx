@@ -54,7 +54,10 @@ static_assert(std::random_access_iterator<zipped_t>);
 
 // Nesting doesn't add padding, which a base shared between iterators would.
 using nested_t = decltype(genex::views::transform(std::declval<int*>(), std::declval<int*>(), twice).begin());
+// Except on clang-cl, which gives an empty member that has an empty member of its own some space.
+#if !defined(_MSC_VER) || !defined(__clang__)
 static_assert(sizeof(nested_t) == sizeof(int*));
+#endif
 
 TEST(GenexIteratorOps, EnumerateIndexFollowsArithmetic) {
   auto vec = vec_t{10, 20, 30, 40};
