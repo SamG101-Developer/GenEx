@@ -4,7 +4,8 @@ module;
 export module genex.actions.replace;
 export import genex.pipe;
 import genex.concepts;
-import genex.iterators.access;
+import genex.detail.partition_impl;
+import genex.iterators.iter_pair;
 import genex.meta;
 import genex.operations.cmp;
 import std;
@@ -28,9 +29,17 @@ namespace genex::actions {
     requires detail::concepts::replaceable_range<Rng, Old, New, Proj>
     constexpr auto operator()(
       Rng &&rng, Old old_val, New new_val, Proj proj = {}) const -> Rng {
-      for (auto it = iterators::begin(rng); it != iterators::end(rng); ++it) {
-        if (operations::eq{}(meta::invoke(proj, *it), old_val)) {
-          *it = new_val;
+      auto [first, last] = iterators::iter_pair(rng);
+      if constexpr (algorithms::detail::cheap_elements<iterator_t<Rng>>) {
+        const auto replacement = static_cast<range_value_t<Rng>>(new_val);
+        for (; first != last; ++first) {
+          const bool matches = operations::eq{}(meta::invoke(proj, *first), old_val);
+          *first = matches ? replacement : *first;
+        }
+      }
+      else {
+        for (; first != last; ++first) {
+          if (operations::eq{}(meta::invoke(proj, *first), old_val)) { *first = new_val; }
         }
       }
       return std::forward<Rng>(rng);

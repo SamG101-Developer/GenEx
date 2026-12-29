@@ -4,6 +4,7 @@ module;
 export module genex.actions.replace_if;
 export import genex.pipe;
 import genex.concepts;
+import genex.detail.partition_impl;
 import genex.iterators.iter_pair;
 import genex.meta;
 import std;
@@ -25,9 +26,16 @@ namespace genex::actions {
     constexpr auto operator()(
       Rng &&rng, Pred pred, New new_val, Proj proj = {}) const -> Rng {
       auto [first, last] = iterators::iter_pair(rng);
-      for (; first != last; ++first) {
-        if (meta::invoke(pred, meta::invoke(proj, *first))) {
-          *first = new_val;
+      if constexpr (algorithms::detail::cheap_elements<iterator_t<Rng>>) {
+        const auto replacement = static_cast<range_value_t<Rng>>(new_val);
+        for (; first != last; ++first) {
+          const bool matches = meta::invoke(pred, meta::invoke(proj, *first));
+          *first = matches ? replacement : *first;
+        }
+      }
+      else {
+        for (; first != last; ++first) {
+          if (meta::invoke(pred, meta::invoke(proj, *first))) { *first = new_val; }
         }
       }
       return std::forward<Rng>(rng);
