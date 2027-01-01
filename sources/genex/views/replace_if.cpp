@@ -6,6 +6,7 @@ export import genex.pipe;
 import genex.concepts;
 import genex.detail.iterator_ops;
 import genex.detail.predicate_iters;
+import genex.detail.reachable_end;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
 import genex.meta;
@@ -29,14 +30,14 @@ namespace genex::views::detail::concepts {
 
 namespace genex::views::detail::impl {
   template <typename S>
-  struct replace_sentinel {
+  struct replace_if_sentinel {
     GENEX_NO_UNIQUE_ADDRESS S st;
   };
 
   template <typename I, typename S, typename Pred, typename New, typename Proj>
   requires concepts::replaceable_if_iters<I, S, Pred, New, Proj>
-  struct replace_iterator :
-    genex::detail::adaptor_ops<replace_iterator<I, S, Pred, New, Proj>> {
+  struct replace_if_iterator :
+    genex::detail::adaptor_ops<replace_if_iterator<I, S, Pred, New, Proj>> {
     I it;
     GENEX_NO_UNIQUE_ADDRESS meta::box<Pred> pred;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
@@ -52,9 +53,9 @@ namespace genex::views::detail::impl {
     using iterator_category = legacy_iter_category_t<
       reference, iterator_concept>;
 
-    GENEX_INLINE constexpr replace_iterator() = default;
+    GENEX_INLINE constexpr replace_if_iterator() = default;
 
-    GENEX_INLINE constexpr replace_iterator(
+    GENEX_INLINE constexpr replace_if_iterator(
       I first, Pred pred, New new_val, Proj proj) :
       it(std::move(first)),
       pred(std::move(pred)), new_value(std::move(new_val)),
@@ -66,21 +67,21 @@ namespace genex::views::detail::impl {
     }
 
     GENEX_INLINE friend constexpr auto operator==(
-      const replace_iterator &self, const replace_sentinel<S> &that) -> bool {
+      const replace_if_iterator &self, const replace_if_sentinel<S> &that) -> bool {
       return self.it == that.st;
     }
   };
 
   template <typename I, typename S, typename Pred, typename New, typename Proj>
   requires concepts::replaceable_if_iters<I, S, Pred, New, Proj>
-  struct replace_view : view_base {
+  struct replace_if_view : view_base {
     I it;
     GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Pred pred;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 
-    GENEX_INLINE constexpr replace_view(
+    GENEX_INLINE constexpr replace_if_view(
       I first, S last, Pred pred, New new_val, Proj proj) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S) and SAFE_MOVE(Pred) and
       SAFE_MOVE(New) and SAFE_MOVE(Proj)) :
@@ -89,18 +90,18 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto begin() const {
-      return replace_iterator<I, S, Pred, New, Proj>(
+      return replace_if_iterator<I, S, Pred, New, Proj>(
         it, pred, new_value, proj);
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const
       requires std::convertible_to<S, I> {
-      return replace_iterator<I, S, Pred, New, Proj>(
-        st, pred, new_value, proj);
+      return genex::detail::make_end<I, S>(
+        replace_if_iterator<I, S, Pred, New, Proj>(st, pred, new_value, proj), replace_if_sentinel<S>{st});
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
-      return replace_sentinel<S>{st};
+      return replace_if_sentinel<S>{st};
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const
@@ -118,10 +119,10 @@ namespace genex::views {
     requires detail::concepts::replaceable_if_iters<I, S, Pred, New, Proj>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       I first, S last, Pred pred, New new_value, Proj proj = {}) const noexcept(
-      SAFE_IMPL_CTOR(replace_view, I, S, Pred, New, Proj) and
+      SAFE_IMPL_CTOR(replace_if_view, I, S, Pred, New, Proj) and
       SAFE_MOVE(I) and SAFE_MOVE(S) and SAFE_MOVE(Pred) and
       SAFE_MOVE(New) and SAFE_MOVE(Proj)) {
-      return detail::impl::replace_view(
+      return detail::impl::replace_if_view(
         std::move(first), std::move(last), std::move(pred),
         std::move(new_value), std::move(proj));
     }
@@ -132,10 +133,10 @@ namespace genex::views {
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Rng &&rng, Pred pred, New new_value, Proj proj = {}) const noexcept(
       SAFE_CALL(decltype(iterators::iter_pair), Rng&) and
-      SAFE_IMPL_CTOR(replace_view, iterator_t<Rng>, sentinel_t<Rng>, Pred, New, Proj) and
+      SAFE_IMPL_CTOR(replace_if_view, iterator_t<Rng>, sentinel_t<Rng>, Pred, New, Proj) and
       SAFE_MOVE(Pred) and SAFE_MOVE(New) and SAFE_MOVE(Proj)) {
       auto [first, last] = iterators::iter_pair(rng);
-      return detail::impl::replace_view(
+      return detail::impl::replace_if_view(
         std::move(first), std::move(last), std::move(pred),
         std::move(new_value), std::move(proj));
     }

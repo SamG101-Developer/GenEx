@@ -5,6 +5,7 @@ export module genex.views.replace;
 export import genex.pipe;
 import genex.concepts;
 import genex.detail.iterator_ops;
+import genex.detail.reachable_end;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
 import genex.meta;
@@ -100,8 +101,9 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const
       requires std::convertible_to<S, I> {
-      return replace_iterator<I, S, Old, New, Proj>(
-        st, old_value, new_value, proj);
+      return genex::detail::make_end<I, S>(
+        replace_iterator<I, S, Old, New, Proj>(st, old_value, new_value, proj),
+        replace_sentinel<S>{st});
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {

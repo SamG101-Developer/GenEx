@@ -10,6 +10,7 @@ import genex.iterators.distance;
 import genex.iterators.next;
 import genex.iterators.prev;
 import genex.views.filter;
+import genex.views.generate;
 import genex.views.move_reverse;
 import genex.views.reverse;
 import genex.views.stride;
@@ -45,9 +46,15 @@ static_assert(std::random_access_iterator<as_is_t>);
 static_assert(std::random_access_iterator<decltype(
   genex::views::transform(genex::views::transform(std::declval<std::vector<int>&>(), twice), twice).begin())>);
 
-// A filtered view can't walk backwards.
-static_assert(not std::bidirectional_iterator<filtered_t>);
-static_assert(not decrementable<filtered_t>);
+// A filtered view can walk backwards, but can't jump, or say how many elements it has without testing them.
+static_assert(std::bidirectional_iterator<filtered_t>);
+static_assert(decrementable<filtered_t>);
+static_assert(not std::random_access_iterator<filtered_t>);
+static_assert(not std::sized_sentinel_for<filtered_t, filtered_t>);
+
+// It can only do what it's made from can.
+using filtered_once_t = decltype(genex::views::filter(genex::views::generate([] { return 1; }), is_even).begin());
+static_assert(not std::forward_iterator<filtered_once_t> and not decrementable<filtered_once_t>);
 
 // Subtracting positions in the inner iterator would give a negative size.
 static_assert(not std::sized_sentinel_for<move_reversed_t, move_reversed_t>);

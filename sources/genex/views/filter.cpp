@@ -7,6 +7,7 @@ import genex.concepts;
 import genex.detail.append_kept;
 import genex.detail.iterator_ops;
 import genex.detail.predicate_iters;
+import genex.detail.reachable_end;
 import genex.iterators.iter_pair;
 import genex.meta;
 import std;
@@ -44,8 +45,11 @@ namespace genex::views::detail::impl {
     using value_type = iter_value_t<I>;
     using reference = iter_reference_t<I>;
     using difference_type = iter_difference_t<I>;
-    using iterator_category = std::input_iterator_tag;
-    using iterator_concept = iterator_category;
+    using iterator_concept = std::conditional_t<
+      std::bidirectional_iterator<I>,
+      std::bidirectional_iterator_tag, iter_strength_t<I>>;
+    using iterator_category = legacy_iter_category_t<
+      reference, iterator_concept>;
 
     GENEX_INLINE constexpr filter_iterator() = default;
 
@@ -63,6 +67,12 @@ namespace genex::views::detail::impl {
     GENEX_INLINE constexpr auto next() -> void {
       ++it;
       fwd_to_valid();
+    }
+
+    /// The first element is always one that's kept, so this can't go past it.
+    constexpr auto prev() -> void
+    requires std::bidirectional_iterator<I> {
+      do { --it; } while (not meta::invoke(*pred, meta::invoke(*proj, *it)));
     }
 
     GENEX_INLINE friend constexpr auto operator==(
@@ -106,6 +116,13 @@ namespace genex::views::detail::impl {
       return filter_sentinel();
     }
 
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::convertible_to<S, I>
+      and std::bidirectional_iterator<filter_iterator<I, S, Pred, Proj>> {
+      return genex::detail::reachable_end(
+        filter_iterator<I, S, Pred, Proj>(st, st, pred, proj), filter_sentinel());
+    }
+
     template <typename Out>
     requires concepts::filter_appendable_iters<I, S, Out>
     constexpr auto append_to(Out &out) const -> void {
@@ -118,6 +135,9 @@ namespace genex::views::detail::impl {
 }
 
 namespace genex::views {
+  /// The elements are tested again each time they're gone over. Changing one so
+  /// that it's no longer kept is fine in a single loop, but not if it's going to
+  /// be read again, or gone back to.
   struct filter_fn : pipe_closure {
     template <
       typename I, typename S, typename Pred, typename Proj = meta::identity>

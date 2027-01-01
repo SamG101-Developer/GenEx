@@ -40,7 +40,7 @@ namespace conformance {
   /// What a view needs from its source. Having to say so here means that one which stops accepting something fails to
   /// compile, rather than quietly being checked less.
   struct rules {
-    /// Whether it can be read only once, and end with something other than an iterator, like a "filter".
+    /// Whether it can be read only once, and end with something other than an iterator.
     bool input_source = true;
     /// The fewest elements that the source can have.
     std::size_t shortest = 0;
@@ -232,10 +232,38 @@ namespace conformance {
     else { return {}; }
   }
 
+  /// Goes over a vector, but promises nothing more than that it can be read once.
+  template <typename T>
+  struct single_pass_source {
+    struct iterator {
+      using value_type = T;
+      using difference_type = std::ptrdiff_t;
+      using iterator_concept = std::input_iterator_tag;
+
+      T *at = nullptr;
+      T *last = nullptr;
+
+      auto operator*() const -> T& { return *at; }
+      auto operator++() -> iterator& { ++at; return *this; }
+      auto operator++(int) -> void { ++at; }
+      friend auto operator==(const iterator &self, std::default_sentinel_t) -> bool { return self.at == self.last; }
+    };
+
+    std::vector<T> *elems;
+
+    auto begin() const -> iterator { return {elems->data(), elems->data() + elems->size()}; }
+    auto end() const -> std::default_sentinel_t { return {}; }
+  };
+
   template <typename Value, typename Closure, typename T>
   auto check_input_only(const Closure &closure, std::vector<T> source, const std::vector<Value> &exp) -> failure {
-    auto filtered = source | genex::views::filter([](const auto &) { return true; });
-    return check_lvalue(closure, filtered, exp);
+    return check_lvalue(closure, single_pass_source<T>{&source}, exp);
+  }
+
+  /// This can be read again, and gone backwards over, but its elements can't be counted without testing them.
+  template <typename Value, typename Closure, typename T>
+  auto check_filtered(const Closure &closure, std::vector<T> source, const std::vector<Value> &exp) -> failure {
+    return check_lvalue(closure, source | genex::views::filter([](const auto &) { return true; }), exp);
   }
 
   /// Checks "source | closure", where "exp" is what it gives for all of the source. Every shorter start of the source is
@@ -264,6 +292,7 @@ namespace conformance {
           if (const auto result = check_input_only(closure, part, walked); not result.empty()) { return result; }
         }
         const auto result = first_failure({
+          check_filtered(closure, part, walked),
           check_container<std::list<T>>(closure, part, walked),
           check_container<std::deque<T>>(closure, part, walked),
           check_container<std::forward_list<T>>(closure, part, walked)});

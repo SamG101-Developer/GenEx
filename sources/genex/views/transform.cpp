@@ -5,6 +5,7 @@ export module genex.views.transform;
 export import genex.pipe;
 import genex.concepts;
 import genex.detail.iterator_ops;
+import genex.detail.reachable_end;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
 import genex.meta;
@@ -100,7 +101,8 @@ namespace genex::views::detail::impl {
     [[nodiscard]] GENEX_INLINE constexpr auto end() const
       requires std::convertible_to<S, I>
       and std::semiregular<transform_iterator<I, S, F, Proj>> {
-      return transform_iterator<I, S, F, Proj>{st, f, proj};
+      return genex::detail::make_end<I, S>(
+        transform_iterator<I, S, F, Proj>{st, f, proj}, transform_sentinel(st));
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {

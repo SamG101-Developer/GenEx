@@ -10,7 +10,6 @@
 
 import genex.to_container;
 import genex.views.cartesian_product;
-import genex.views.filter;
 import genex.views.generate;
 import genex.views.iota;
 import genex.views.take;
@@ -106,10 +105,10 @@ TEST(GenexViewsCartesianProduct, FirstRangeCanBeInputOnly) {
 
 TEST(GenexViewsCartesianProduct, LaterRangesCannotBeInputOnly) {
   auto a = std::vector{1, 2};
-  auto evens = a | genex::views::filter([](const int x) { return x % 2 == 0; });
+  auto once = genex::views::generate_n([] { return 1; }, 2);
   using fn_t = decltype(genex::views::cartesian_product);
-  static_assert(std::is_invocable_v<fn_t, decltype((evens)), decltype((a))>);
-  static_assert(not std::is_invocable_v<fn_t, decltype((a)), decltype((evens))>);
+  static_assert(std::is_invocable_v<fn_t, decltype((once)), decltype((a))>);
+  static_assert(not std::is_invocable_v<fn_t, decltype((a)), decltype((once))>);
 }
 
 TEST(GenexViewsCartesianProduct, FirstRangeCanBeEndless) {
