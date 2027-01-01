@@ -26,6 +26,14 @@
 #define GENEX_NO_UNIQUE_ADDRESS [[no_unique_address]]
 #endif
 
+// Leaves a variable uninitialized on purpose, which C++26 otherwise makes an
+// error to read, and compilers may fill in. Those without it would only warn.
+#if (defined(__GNUC__) && !defined(__clang__)) || __has_cpp_attribute(indeterminate)
+#define GENEX_INDETERMINATE [[indeterminate]]
+#else
+#define GENEX_INDETERMINATE
+#endif
+
 #define SAFE_CTOR(T, ...) \
   std::is_nothrow_constructible_v<T __VA_OPT__(, __VA_ARGS__)>
 
