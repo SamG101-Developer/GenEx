@@ -56,7 +56,7 @@ namespace conformance {
   // Elements are numbers, or strings long enough to be allocated, so that the sanitizers see a use after they're freed.
   template <typename T>
   constexpr auto make(const int i) -> T {
-    if constexpr (std::same_as<T, std::string>) { return std::string(40, static_cast<char>('a' + i)); }
+    if constexpr (std::same_as<T, std::string>) { return std::string(24, static_cast<char>('a' + i)); }
     else { return static_cast<T>(i); }
   }
 
@@ -239,11 +239,15 @@ namespace conformance {
   }
 
   /// Checks "source | closure", where "exp" is what it gives for all of the source. Every shorter start of the source is
-  /// checked too, against a plain loop, which includes an empty one and a single element.
+  /// checked too, against a plain loop. At compile time that's only an empty one and a single element, as compilers limit
+  /// how much can be evaluated.
   template <rules Rules = rules{}, typename Closure, typename T, typename Value>
   constexpr auto check_closure(
     const Closure &closure, const std::vector<T> &source, const std::vector<Value> &exp) -> failure {
     for (auto count = Rules.shortest; count <= source.size(); ++count) {
+      if consteval {
+        if (count > 1 and count < source.size()) { continue; }
+      }
       auto part = std::vector<T>(source.begin(), source.begin() + static_cast<std::ptrdiff_t>(count));
       auto view = part | closure;
       const auto walked = walk<Value>(view);
