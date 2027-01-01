@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
+#include <iterator>
+#include <list>
 #include <string>
 #include <tuple>
 #include <type_traits>
 #include <vector>
 
 import genex.to_container;
+import genex.views.reverse;
 import genex.views.transform;
 import genex.views.zip;
 
@@ -91,3 +94,29 @@ TEST(GenexViewsZip, VecInputTransform) {
 // Having more starts than ends is a failed constraint, and not an error inside of one.
 static_assert(not std::is_invocable_v<
   decltype(genex::views::zip), std::tuple<int*, int*>, std::tuple<int*>>);
+
+// The longer range has to start from where the shorter one ends, or the wrong elements are paired up.
+TEST(GenexViewsZip, ReversedWithDifferentLengths) {
+  auto a = std::vector{1, 2, 3, 4};
+  auto b = std::vector{5, 6};
+  const auto ab = genex::views::zip(a, b) | genex::views::reverse | genex::to<std::vector>();
+  EXPECT_EQ(ab, (std::vector<std::tuple<int, int>>{{2, 6}, {1, 5}}));
+  const auto ba = genex::views::zip(b, a) | genex::views::reverse | genex::to<std::vector>();
+  EXPECT_EQ(ba, (std::vector<std::tuple<int, int>>{{6, 2}, {5, 1}}));
+
+  for (auto [x, y] : genex::views::zip(a, b) | genex::views::reverse) { x += y; }
+  EXPECT_EQ(a, (std::vector{6, 8, 3, 4}));
+
+  b.clear();
+  EXPECT_TRUE((genex::views::zip(a, b) | genex::views::reverse | genex::to<std::vector>()).empty());
+}
+
+// A list's iterators can't say how far to go before the shortest range ends.
+namespace {
+  template <typename Rng>
+  concept can_reverse = requires(Rng &rng) { rng | genex::views::reverse; };
+
+  using zipped_lists = decltype(genex::views::zip(std::declval<std::list<int>&>(), std::declval<std::list<int>&>()));
+  static_assert(std::bidirectional_iterator<decltype(std::declval<zipped_lists&>().begin())>);
+  static_assert(not can_reverse<zipped_lists>);
+}

@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
+#include <functional>
+#include <vector>
 
 import genex.to_container;
+import genex.views.reverse;
 import genex.views.zip_with;
 
 TEST(GenexViewsZipWith, VecInput) {
@@ -20,4 +23,11 @@ TEST(GenexViewsZipWith, StopsAtShorterRange) {
     | genex::to<std::vector>();
   const auto exp = std::vector{10, 40};
   EXPECT_EQ(rng, exp);
+}
+
+TEST(GenexViewsZipWith, Reversed) {
+  auto a = std::vector{1, 2, 3};
+  auto b = std::vector{10, 20};
+  const auto rng = genex::views::zip_with(a, b, std::plus{}) | genex::views::reverse | genex::to<std::vector>();
+  EXPECT_EQ(rng, (std::vector{22, 11}));
 }
