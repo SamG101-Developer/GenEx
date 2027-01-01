@@ -358,6 +358,23 @@ export namespace genex::algorithms::detail {
     }
   }
 
+  /// Moves the median of a few elements to @c first, for it to be the pivot.
+  template <typename I, typename Less>
+  GENEX_INLINE constexpr auto choose_pivot(const I first, const I last, Less &less) -> void {
+    const auto count = last - first;
+    const auto half = count / 2;
+    if (count > ninther_limit) {
+      sort_three(first, first + half, last - 1, less);
+      sort_three(first + 1, first + (half - 1), last - 2, less);
+      sort_three(first + 2, first + (half + 1), last - 3, less);
+      sort_three(first + (half - 1), first + half, first + (half + 1), less);
+      iterators::iter_swap(first, first + half);
+    }
+    else {
+      sort_three(first + half, first, last - 1, less);
+    }
+  }
+
   /// A pattern-defeating quicksort, after Orson Peters' pdqsort, with the
   /// branchless partition from Lukas Bergdoll's ipnsort for plain elements. It
   /// recurses only into the smaller side, and falls back to a heap sort after too
@@ -381,17 +398,7 @@ export namespace genex::algorithms::detail {
         return;
       }
 
-      const auto half = count / 2;
-      if (count > ninther_limit) {
-        sort_three(first, first + half, last - 1, less);
-        sort_three(first + 1, first + (half - 1), last - 2, less);
-        sort_three(first + 2, first + (half + 1), last - 3, less);
-        sort_three(first + (half - 1), first + half, first + (half + 1), less);
-        iterators::iter_swap(first, first + half);
-      }
-      else {
-        sort_three(first + half, first, last - 1, less);
-      }
+      choose_pivot(first, last, less);
 
       if (not leftmost and not less(*(first - 1), *first)) {
         first = partition_left<Branchless>(first, last, less) + 1;
