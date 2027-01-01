@@ -2,6 +2,8 @@
 
 #include <benchmark/benchmark.h>
 
+#include "view_arena.hpp"
+
 #include <array>
 #include <cstddef>
 #include <forward_list>
@@ -16,9 +18,11 @@
 
 // A pair of benchmarks for the same pipeline, one over each library, named so results can be compared side by side:
 // BM_StdRanges_View<Name> and BM_Genex_V2_View<Name>. Data is a function returning what they run over, which is set up outside
-// of the timed loop. Each iteration only has what's in its expression timed.
+// of the timed loop. Each iteration only has what's in its expression timed, and allocates from an arena (see
+// view_arena.hpp).
 #define GENEX_BENCH_EXPR(Name, Data, RangesExpr, GenexExpr)      \
   static void BM_StdRanges_View##Name(benchmark::State &state) {     \
+    const auto arena = bench::arena_scope();                     \
     auto data = Data();                                          \
     for (auto _ : state) {                                       \
       auto result = RangesExpr;                                  \
@@ -27,6 +31,7 @@
   }                                                              \
   BENCHMARK(BM_StdRanges_View##Name);                                \
   static void BM_Genex_V2_View##Name(benchmark::State &state) {      \
+    const auto arena = bench::arena_scope();                     \
     auto data = Data();                                          \
     for (auto _ : state) {                                       \
       auto result = GenexExpr;                                   \
