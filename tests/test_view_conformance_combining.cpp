@@ -54,6 +54,13 @@ CONFORMANCE_OF_EACH(Concat, {
   return check_closure(concat, of<T>(1, 2), of<T>(1, 2, 3, 4));
 })
 
+CONFORMANCE_OF_EACH(ConcatSeveral, {
+  const auto none = of<T>();
+  const auto other = of<T>(3);
+  const auto concat = piped([&](auto &&rng) { return genex::views::concat(none, rng, none, other, rng); });
+  return check_closure(concat, of<T>(1, 2), of<T>(1, 2, 3, 1, 2));
+})
+
 // The ranges that it makes are kept in a "shared_ptr", which not every standard library has as "constexpr".
 CONFORMANCE_OF_EACH_AT_RUNTIME(FlatMap, {
   const auto twice = [](const T &x) { return std::vector<T>(2, x); };

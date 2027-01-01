@@ -6,6 +6,7 @@ export import genex.pipe;
 import genex.concepts;
 import genex.detail.inner_range;
 import genex.detail.iterator_ops;
+import genex.detail.reachable_end;
 import genex.iterators.access;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
@@ -23,6 +24,16 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     input_range<Rng> and
     joinable_iters<iterator_t<Rng>, sentinel_t<Rng>>;
+
+  /// Whether an inner range can be gone back into, from its end. They have to
+  /// outlast the iterator, as it gets them again to see where they start.
+  template <typename I>
+  concept bidirectionally_joinable_iter =
+    std::bidirectional_iterator<I> and
+    std::is_reference_v<iter_reference_t<I>> and
+    std::bidirectional_iterator<iterator_t<genex::detail::inner_range_t<I>>> and
+    std::convertible_to<
+      sentinel_t<genex::detail::inner_range_t<I>>, iterator_t<genex::detail::inner_range_t<I>>>;
 
   /// Whether the inner ranges can be copied into "Out" as blocks of memory. It
   /// has to be cheap elements, as copying anything else takes long enough that
@@ -58,12 +69,13 @@ namespace genex::views::detail::impl {
     using value_type = range_value_t<genex::detail::inner_range_t<I>>;
     using reference = range_reference_t<genex::detail::inner_range_t<I>>;
     using difference_type = iter_difference_t<I>;
-    using iterator_category = std::conditional_t<
+    using iterator_concept = std::conditional_t<
+      concepts::bidirectionally_joinable_iter<I>, std::bidirectional_iterator_tag, std::conditional_t<
       std::is_reference_v<iter_reference_t<I>> and std::forward_iterator<I> and
         std::forward_iterator<iterator_t<genex::detail::inner_range_t<I>>>,
-      std::forward_iterator_tag,
-      std::input_iterator_tag>;
-    using iterator_concept = iterator_category;
+      std::forward_iterator_tag, std::input_iterator_tag>>;
+    using iterator_category = legacy_iter_category_t<
+      reference, iterator_concept>;
 
     GENEX_INLINE constexpr join_iterator() = default;
 
@@ -78,6 +90,12 @@ namespace genex::views::detail::impl {
         ++it;
         fwd_to_valid();
       }
+    }
+
+    GENEX_INLINE constexpr auto prev() -> void
+    requires concepts::bidirectionally_joinable_iter<I> {
+      if (it == st or inner_it == iterators::begin(*it)) { back_to_valid(); }
+      --inner_it;
     }
 
     GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
@@ -110,6 +128,17 @@ namespace genex::views::detail::impl {
       inner_it = iterator_t<genex::detail::inner_range_t<I>>{};
       inner_st = sentinel_t<genex::detail::inner_range_t<I>>{};
     }
+
+    /// Goes to the end of the closest range before this one with any elements.
+    /// The first element is always in a range like that, so this can't go past it.
+    constexpr auto back_to_valid() -> void
+    requires concepts::bidirectionally_joinable_iter<I> {
+      do {
+        --it;
+        inner_st = iterators::end(*it);
+        inner_it = inner_st;
+      } while (inner_it == iterators::begin(*it));
+    }
   };
 
   template <typename I, typename S>
@@ -129,6 +158,13 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
       return join_sentinel();
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::convertible_to<S, I>
+      and std::bidirectional_iterator<join_iterator<I, S>> {
+      return genex::detail::reachable_end(
+        join_iterator<I, S>(st, st), join_sentinel());
     }
 
     /// Long inner ranges are inserted whole. That costs more than it saves for

@@ -69,10 +69,10 @@ namespace genex::views::detail::impl {
       fwd_to_valid();
     }
 
-    /// The first element is always one that's kept, so this can't go past it.
-    constexpr auto prev() -> void
+    GENEX_INLINE constexpr auto prev() -> void
     requires std::bidirectional_iterator<I> {
-      do { --it; } while (not meta::invoke(*pred, meta::invoke(*proj, *it)));
+      --it;
+      back_to_valid();
     }
 
     GENEX_INLINE friend constexpr auto operator==(
@@ -90,6 +90,12 @@ namespace genex::views::detail::impl {
       while (it != st and not meta::invoke(*pred, meta::invoke(*proj, *it))) {
         ++it;
       }
+    }
+
+    /// The first element is always one that's kept, so this can't go past it.
+    constexpr auto back_to_valid() -> void
+    requires std::bidirectional_iterator<I> {
+      while (not meta::invoke(*pred, meta::invoke(*proj, *it))) { --it; }
     }
   };
 
