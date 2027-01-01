@@ -1,25 +1,12 @@
-module;
-#include <genex/detail/macros.hpp>
-
 export module genex.detail.keep_if;
 import genex.concepts;
+import genex.detail.block_test;
 import genex.detail.branch_sample;
 import genex.detail.partition_impl;
 import genex.iterators.access;
 import std;
 
 namespace genex::actions::detail {
-  /// Whether it pays to test a block of elements before moving any of them. That
-  /// depends on the compiler vectorizing the test, which it does for plain values
-  /// of these sizes. Smaller ones compact slower this way when what's removed is
-  /// scattered, and for bigger ones it makes no consistent difference.
-  template <typename I>
-  concept block_testable_elements =
-    algorithms::detail::cheap_elements<I> and
-    std::contiguous_iterator<I> and
-    std::is_scalar_v<iter_value_t<I>> and
-    (sizeof(iter_value_t<I>) == 4 or sizeof(iter_value_t<I>) == 8);
-
   /// Keeps the elements "keep(...)" says to, in order, in a single pass: each
   /// is moved straight to its final place, and everything left over is erased
   /// at once. Erasing one at a time would shift the whole tail for every
@@ -100,47 +87,13 @@ namespace genex::actions::detail {
     rng.erase(std::move(dest), std::move(last));
   }
 
-  /// Testing a block without acting on any of it has no branches, so it can be
-  /// vectorized. Most blocks of predictable data are then kept or removed as a
-  /// whole, and the rest are compacted without a branch to mispredict.
   export template <typename Rng, typename Keep>
-  requires permutable<iterator_t<Rng>> and block_testable_elements<iterator_t<Rng>>
+  requires permutable<iterator_t<Rng>> and genex::detail::block_testable_elements<iterator_t<Rng>>
   constexpr auto keep_if(Rng &rng, Keep keep) -> void {
-    using diff_t = iter_difference_t<iterator_t<Rng>>;
-    // As wide as an element, so the results line up with the comparisons.
-    using flag_t = std::conditional_t<
-      sizeof(iter_value_t<iterator_t<Rng>>) == 4, std::uint32_t, std::uint64_t>;
-    constexpr auto block = diff_t{32};
-
-    auto first = iterators::begin(rng);
     auto last = iterators::end(rng);
-    auto dest = first;
-    for (; last - first >= block; first += block) {
-      flag_t kept GENEX_INDETERMINATE[block];
-      for (auto i = diff_t{0}; i < block; ++i) {
-        // Casting the result instead stops GCC vectorizing a test like "x % 2".
-        kept[i] = keep(first[i]) ? flag_t{1} : flag_t{0};
-      }
-      auto count = flag_t{0};
-      for (auto i = diff_t{0}; i < block; ++i) { count += kept[i]; }
-
-      if (count == block) {
-        if (dest != first) { std::copy(first, first + block, dest); }
-        dest += block;
-      }
-      else if (count != 0) {
-        for (auto i = diff_t{0}; i < block; ++i) {
-          *dest = first[i];
-          dest += static_cast<diff_t>(kept[i]);
-        }
-      }
-    }
-
-    for (; first != last; ++first) {
-      const bool kept = keep(*first);
-      *dest = *first;
-      dest += kept;
-    }
+    auto dest = genex::detail::compact_blocks(
+      iterators::begin(rng), last,
+      [&](const auto it) -> bool { return keep(*it); });
     rng.erase(std::move(dest), std::move(last));
   }
 }

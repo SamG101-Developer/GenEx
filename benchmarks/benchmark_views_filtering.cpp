@@ -40,6 +40,17 @@ GENEX_BENCH_VIEW(
   ranges::views::filter([](const int x) { return x % 2 == 0; }),
   genex::views::filter([](const int x) { return x % 2 == 0; }));
 
+// One element in a hundred kept, and one in a hundred removed.
+GENEX_BENCH_VIEW(
+  Filter_FewKept, bench::ascending,
+  ranges::views::filter([](const int x) { return x % 100 == 50; }),
+  genex::views::filter([](const int x) { return x % 100 == 50; }));
+
+GENEX_BENCH_VIEW(
+  Filter_FewRemoved, bench::ascending,
+  ranges::views::filter([](const int x) { return x % 100 != 50; }),
+  genex::views::filter([](const int x) { return x % 100 != 50; }));
+
 GENEX_BENCH_VIEW(Remove, bench::alternating, ranges::views::remove(0), genex::views::remove(0));
 
 GENEX_BENCH_VIEW(

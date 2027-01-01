@@ -1,3 +1,6 @@
+module;
+#include <genex/detail/macros.hpp>
+
 export module genex.detail.extreme_element;
 import genex.concepts;
 import genex.meta;
@@ -47,21 +50,36 @@ export namespace genex::algorithms::detail {
 
   /// Keeping track of the position stops a loop from being vectorized. This only
   /// tracks which block the best value was in, and looks for it there at the end.
+  /// Each block is split into lanes with a best value each, as with only one, every
+  /// comparison would have to wait for the last. Members of a struct are spread out,
+  /// which GCC can't vectorize in lanes, so they do only have one.
   template <typename I, typename S, typename Comp, typename Proj>
   requires block_searchable_iters<I, S, Comp, Proj>
   constexpr auto extreme_element(I first, S last, Comp comp, Proj proj) -> I {
     using diff_t = iter_difference_t<I>;
+    using value_t = std::remove_cvref_t<std::invoke_result_t<Proj&, iter_reference_t<I>>>;
     constexpr auto block = diff_t{256};
+    constexpr auto lanes = diff_t{64 / sizeof(value_t)};
+    const auto better_of = [&](const value_t a, const value_t b) -> value_t { return comp(a, b) ? a : b; };
 
-    auto best = meta::invoke(proj, *first);
+    value_t best = meta::invoke(proj, *first);
     auto best_block = first;
     for (auto left = static_cast<diff_t>(last - first); left > 0;) {
       const auto count = std::min(left, block);
       auto block_best = best;
-      for (auto i = diff_t{0}; i < count; ++i) {
-        const auto value = meta::invoke(proj, first[i]);
-        block_best = comp(value, block_best) ? value : block_best;
+      auto i = diff_t{0};
+      if (std::same_as<Proj, meta::identity> and count >= lanes) {
+        value_t lane_best GENEX_INDETERMINATE[lanes];
+        for (auto lane = diff_t{0}; lane < lanes; ++lane) { lane_best[lane] = meta::invoke(proj, first[lane]); }
+        for (i = lanes; i + lanes <= count; i += lanes) {
+          for (auto lane = diff_t{0}; lane < lanes; ++lane) {
+            lane_best[lane] = better_of(meta::invoke(proj, first[i + lane]), lane_best[lane]);
+          }
+        }
+        for (const auto value : lane_best) { block_best = better_of(value, block_best); }
       }
+      for (; i < count; ++i) { block_best = better_of(meta::invoke(proj, first[i]), block_best); }
+
       if (comp(block_best, best)) {
         best = block_best;
         best_block = first;
@@ -70,6 +88,8 @@ export namespace genex::algorithms::detail {
       left -= count;
     }
 
+    // Keep this to one simple loop: GCC then leaves it out if only the value of
+    // the element is used, and not where it is.
     while (meta::invoke(proj, *best_block) != best) { ++best_block; }
     return best_block;
   }
