@@ -72,7 +72,15 @@ CONFORMANCE_OF_EACH(Enumerate, {
 
 CONFORMANCE_OF_EACH(Filter, { return check_closure(genex::views::filter(is_even), of<T>(1, 2, 3, 4, 6, 7), of<T>(2, 4, 6)); })
 
-CONFORMANCE_OF_EACH(FilterMap, {
+// This keeps an optional inside another one. Clang won't destroy Microsoft's in a constant expression when it holds a
+// string, though MSVC will, and so will Clang with the other standard libraries.
+#if defined(_MSC_VER) and defined(__clang__)
+#define CONFORMANCE_OF_FILTER_MAP CONFORMANCE_OF_EACH_AT_RUNTIME
+#else
+#define CONFORMANCE_OF_FILTER_MAP CONFORMANCE_OF_EACH
+#endif
+
+CONFORMANCE_OF_FILTER_MAP(FilterMap, {
   return check_closure(genex::views::filter_map(doubled_if_even), of<T>(1, 2, 3, 4), of<T>(4, 8));
 })
 
