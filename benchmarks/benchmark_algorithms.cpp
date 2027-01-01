@@ -1,12 +1,15 @@
 #include <benchmark/benchmark.h>
 
+#include <range/v3/algorithm/adjacent_find.hpp>
 #include <range/v3/algorithm/all_of.hpp>
 #include <range/v3/algorithm/any_of.hpp>
 #include <range/v3/algorithm/binary_search.hpp>
 #include <range/v3/algorithm/contains.hpp>
 #include <range/v3/algorithm/count.hpp>
 #include <range/v3/algorithm/count_if.hpp>
+#include <range/v3/algorithm/ends_with.hpp>
 #include <range/v3/algorithm/equal.hpp>
+#include <range/v3/algorithm/equal_range.hpp>
 #include <range/v3/algorithm/find.hpp>
 #include <range/v3/algorithm/find_if.hpp>
 #include <range/v3/algorithm/find_if_not.hpp>
@@ -16,10 +19,15 @@
 #include <range/v3/algorithm/is_sorted.hpp>
 #include <range/v3/algorithm/max_element.hpp>
 #include <range/v3/algorithm/min_element.hpp>
+#include <range/v3/algorithm/minmax_element.hpp>
+#include <range/v3/algorithm/mismatch.hpp>
 #include <range/v3/algorithm/none_of.hpp>
+#include <range/v3/algorithm/search.hpp>
 #include <range/v3/algorithm/sort.hpp>
+#include <range/v3/algorithm/starts_with.hpp>
 #include <range/v3/view/reverse.hpp>
 
+import genex.algorithms.adjacent_find;
 import genex.algorithms.all_of;
 import genex.algorithms.any_of;
 import genex.algorithms.binary_search;
@@ -27,6 +35,8 @@ import genex.algorithms.contains;
 import genex.algorithms.contains_if;
 import genex.algorithms.count;
 import genex.algorithms.count_if;
+import genex.algorithms.ends_with;
+import genex.algorithms.equal_range;
 import genex.algorithms.equals;
 import genex.algorithms.find;
 import genex.algorithms.find_if;
@@ -39,12 +49,17 @@ import genex.algorithms.fold_left_first;
 import genex.algorithms.fold_right;
 import genex.algorithms.fold_right_first;
 import genex.algorithms.for_each;
+import genex.algorithms.is_sorted;
 import genex.algorithms.max_element;
 import genex.algorithms.min_element;
+import genex.algorithms.minmax_element;
+import genex.algorithms.mismatch;
 import genex.algorithms.none_of;
 import genex.algorithms.position;
 import genex.algorithms.position_last;
+import genex.algorithms.search;
 import genex.algorithms.sorted;
+import genex.algorithms.starts_with;
 import std;
 
 namespace {
@@ -169,6 +184,7 @@ namespace {
   }
 
   const auto searched = vec();
+  const auto last_two = std::vector{size - 2, size - 1};
 
   auto points() -> offset_vector<Point> {
     auto data = offset_vector<Point>(size);
@@ -266,6 +282,24 @@ GENEX_BENCH_ALGO(Equals_Short4, vec_pair_n<4>, ranges::equal(data.first, data.se
 GENEX_BENCH_ALGO(Equals_Short16, vec_pair_n<16>, ranges::equal(data.first, data.second), genex::equals(data.first, data.second));
 GENEX_BENCH_ALGO(Equals_Short64, vec_pair_n<64>, ranges::equal(data.first, data.second), genex::equals(data.first, data.second));
 
+// None of these find anything until the end, so that they go through all of it.
+GENEX_BENCH_ALGO(
+  Mismatch, vec_pair,
+  ranges::mismatch(data.first, data.second).in1 - data.first.begin(),
+  genex::mismatch(data.first, data.second).in1 - data.first.begin());
+GENEX_BENCH_ALGO(AdjacentFind, vec, ranges::adjacent_find(data), genex::adjacent_find(data));
+GENEX_BENCH_ALGO(AdjacentFind_List, lst, ranges::adjacent_find(data), genex::adjacent_find(data));
+GENEX_BENCH_ALGO(IsSorted, vec, ranges::is_sorted(data), genex::is_sorted(data));
+GENEX_BENCH_ALGO(IsSorted_List, lst, ranges::is_sorted(data), genex::is_sorted(data));
+GENEX_BENCH_ALGO(StartsWith, vec_pair, ranges::starts_with(data.first, data.second), genex::starts_with(data.first, data.second));
+GENEX_BENCH_ALGO(EndsWith, vec_pair, ranges::ends_with(data.first, data.second), genex::ends_with(data.first, data.second));
+GENEX_BENCH_ALGO(
+  Search, vec, ranges::search(data, last_two).begin() - data.begin(), genex::search(data, last_two).begin() - data.begin());
+GENEX_BENCH_ALGO_UNSEEN(
+  EqualRange, search_keys,
+  ranges::equal_range(searched, data).begin() - searched.begin(),
+  genex::equal_range(searched, data).begin() - searched.begin());
+
 GENEX_BENCH_ALGO(FoldLeft, vec, ranges::fold_left(data, 0, plus), genex::fold_left(data, 0, plus));
 GENEX_BENCH_ALGO(FoldLeftFirst, vec, ranges::fold_left_first(data, plus), genex::fold_left_first(data, plus));
 GENEX_BENCH_ALGO(FoldRight, vec, ranges::fold_right(data, 0, plus), genex::fold_right(data, 0, plus));
@@ -275,6 +309,14 @@ GENEX_BENCH_ALGO(FoldRight_List, lst, ranges::fold_right(data, 0, plus), genex::
 
 GENEX_BENCH_ALGO(MaxElement, vec, *ranges::max_element(data), genex::max_element(data));
 GENEX_BENCH_ALGO(MinElement, vec, *ranges::min_element(data), genex::min_element(data));
+GENEX_BENCH_ALGO(
+  MinmaxElement, vec,
+  [&] { const auto found = ranges::minmax_element(data); return *found.min + *found.max; }(),
+  [&] { const auto found = genex::minmax_element(data); return found.min + found.max; }());
+GENEX_BENCH_ALGO(
+  MinmaxElement_List, lst,
+  [&] { const auto found = ranges::minmax_element(data); return *found.min + *found.max; }(),
+  [&] { const auto found = genex::minmax_element(data); return found.min + found.max; }());
 GENEX_BENCH_ALGO(MaxElement_List, lst, *ranges::max_element(data), genex::max_element(data));
 
 // This keeps where the element is, as GCC leaves finding that out of one side or the other if only the value is used.
