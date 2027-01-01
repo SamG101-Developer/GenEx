@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <cstddef>
 #include <list>
 #include <memory>
 #include <set>
@@ -38,6 +39,70 @@ TEST(GenexActionsCompaction, PredicateRunsOncePerElement) {
   });
   EXPECT_EQ(calls, 6);
 }
+
+namespace {
+  // Compares against doing it one at a time, with each element checked once and in order. Plain values are tested in
+  // blocks, so these cover sizes either side of one, and blocks that are kept, removed and mixed next to each other.
+  template <typename T>
+  auto check_remove_if() -> void {
+    const auto patterns = std::vector<bool(*)(std::size_t)>{
+      [](std::size_t) { return true; },
+      [](std::size_t) { return false; },
+      [](const std::size_t i) { return i == 0; },
+      [](const std::size_t i) { return i % 2 == 0; },
+      [](const std::size_t i) { return i % 100 == 50; },
+      [](const std::size_t i) { return i % 100 != 50; },
+      [](const std::size_t i) { return i / 32 % 2 == 0; },
+      [](const std::size_t i) { return i / 32 % 3 == 1 or i == 70; },
+      [](const std::size_t i) { return i * 2654435761u % 7 < 3; },
+    };
+    for (const auto count : {0uz, 1uz, 2uz, 31uz, 32uz, 33uz, 63uz, 64uz, 65uz, 96uz, 200uz, 1500uz}) {
+      for (const auto removes : patterns) {
+        auto vec = std::vector<T>();
+        auto exp = std::vector<T>();
+        for (auto i = 0uz; i < count; ++i) {
+          vec.push_back(static_cast<T>(i));
+          if (not removes(i)) { exp.push_back(static_cast<T>(i)); }
+        }
+        auto calls = 0uz;
+        auto in_order = true;
+        vec |= genex::actions::remove_if([&](const T x) {
+          in_order = in_order and x == static_cast<T>(calls);
+          return removes(calls++);
+        });
+        EXPECT_EQ(vec, exp) << "with " << count << " elements";
+        EXPECT_EQ(calls, count);
+        EXPECT_TRUE(in_order);
+      }
+    }
+  }
+}
+
+TEST(GenexActionsCompaction, RemoveIfAcrossBlocks) {
+  check_remove_if<int>();
+  check_remove_if<float>();
+  check_remove_if<double>();
+  check_remove_if<std::size_t>();
+  check_remove_if<short>();
+  check_remove_if<unsigned char>();
+}
+
+TEST(GenexActionsCompaction, RemovePointers) {
+  auto values = std::vector<int>(100);
+  auto pointers = std::vector<int*>();
+  for (auto i = 0uz; i < values.size(); ++i) { pointers.push_back(i % 3 == 0 ? nullptr : &values[i]); }
+  pointers |= genex::actions::remove_if([](const int *const p) { return p == nullptr; });
+  ASSERT_EQ(pointers.size(), 66uz);
+  EXPECT_EQ(pointers.front(), &values[1]);
+  EXPECT_EQ(pointers.back(), &values[98]);
+}
+
+static_assert([] {
+  auto vec = std::vector<int>(100, 1);
+  vec[40] = 2;
+  vec |= genex::actions::remove_if([](const int x) { return x == 2; });
+  return vec.size();
+}() == 99);
 
 TEST(GenexActionsCompaction, RemoveAndFilter) {
   auto removed = std::vector{1, 2, 1, 3, 1};
