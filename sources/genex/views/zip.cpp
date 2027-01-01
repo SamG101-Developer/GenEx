@@ -33,6 +33,13 @@ namespace genex::views::detail::concepts {
     (non_dangling_range<Rngs> and ...) and
     (input_range<Rngs> and ...) and
     zippable_iters<std::tuple<iterator_t<Rngs>...>, std::tuple<sentinel_t<Rngs>...>>;
+
+  /// Whether any position can be worked out from its index alone.
+  template <typename... Rngs>
+  concept randomly_zippable_range =
+    zippable_range<Rngs...> and
+    (std::random_access_iterator<iterator_t<Rngs>> and ...) and
+    (std::sized_sentinel_for<sentinel_t<Rngs>, iterator_t<Rngs>> and ...);
 }
 
 namespace genex::views::detail::impl {
@@ -116,6 +123,15 @@ namespace genex::views::detail::impl {
       const zip_iterator &self, const zip_iterator &that) -> bool {
       return self.its == that.its;
     }
+
+    /// The ranges all move together, and the end is lined up with the shortest, so
+    /// the first says as much as all of them. A loop with only one comparison can
+    /// be vectorized.
+    GENEX_INLINE friend constexpr auto operator==(
+      const zip_iterator &self, const zip_iterator &that) -> bool
+    requires concepts::randomly_zippable_range<Rngs...> {
+      return std::get<0>(self.its) == std::get<0>(that.its);
+    }
   };
 
   template <typename... Rngs>
@@ -138,6 +154,14 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
       return zip_sentinel<Rngs...>{m_sts};
+    }
+
+    /// This is where the shortest range ends, rather than the end of each one, as
+    /// going backwards from there has to keep them lined up.
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+    requires concepts::randomly_zippable_range<Rngs...> {
+      using diff_t = zip_iterator<Rngs...>::difference_type;
+      return begin() + static_cast<diff_t>(size());
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const -> std::size_t
