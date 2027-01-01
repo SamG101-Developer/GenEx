@@ -1,8 +1,11 @@
 #include <gtest/gtest.h>
+#include <vector>
+#include <list>
 
 import genex.to_container;
 import genex.views.intersperse;
 import genex.views.join;
+import genex.views.reverse;
 import genex.views.transform;
 
 TEST(GenexViewsIntersperse, VecInput) {
@@ -49,4 +52,14 @@ TEST(GenexViewsIntersperse, OutlivesTemporaryIterators) {
   auto &&stepped = *it++;
   EXPECT_EQ(stepped, sep);
   EXPECT_EQ(*it, a);
+}
+
+TEST(GenexViewsIntersperse, Reversed) {
+  const auto check = []<typename Rng>(Rng rng, const std::vector<int> &exp) {
+    EXPECT_EQ(rng | genex::views::intersperse(0) | genex::views::reverse | genex::to<std::vector>(), exp);
+  };
+  check(std::vector{1, 2, 3}, {3, 0, 2, 0, 1});
+  check(std::list{1, 2, 3}, {3, 0, 2, 0, 1});
+  check(std::vector{1}, {1});
+  check(std::vector<int>(), {});
 }
