@@ -24,6 +24,11 @@ namespace genex::views::detail::concepts {
 }
 
 namespace genex::views::detail::impl {
+  template <typename S>
+  struct address_of_sentinel {
+    GENEX_NO_UNIQUE_ADDRESS S st;
+  };
+
   template <typename I, typename S>
   requires concepts::addressable_iters<I, S>
   struct address_of_iterator :
@@ -48,6 +53,11 @@ namespace genex::views::detail::impl {
     GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
       return std::addressof(*it);
     }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const address_of_iterator &self, const address_of_sentinel<S> &that) -> bool {
+      return self.it == that.st;
+    }
   };
 
   template <typename I, typename S>
@@ -66,6 +76,11 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
+      return address_of_sentinel<S>{st};
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::same_as<I, S> {
       return address_of_iterator<I, S>(st);
     }
 

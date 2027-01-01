@@ -22,6 +22,7 @@ namespace genex::views::detail::concepts {
     std::input_iterator<I2> and
     std::sentinel_for<S1, I1> and
     std::sentinel_for<S2, I2> and
+    std::common_reference_with<iter_reference_t<I1>, iter_reference_t<I2>> and
     std::convertible_to<iter_value_t<I1>, interleave_common_t<I1, I2>> and
     std::convertible_to<iter_value_t<I2>, interleave_common_t<I1, I2>>;
 
@@ -36,6 +37,8 @@ namespace genex::views::detail::concepts {
 }
 
 namespace genex::views::detail::impl {
+  struct interleave_sentinel {};
+
   template <typename I1, typename S1, typename I2, typename S2>
   requires concepts::interleavable_iters<I1, S1, I2, S2>
   struct interleave_iterator :
@@ -48,7 +51,8 @@ namespace genex::views::detail::impl {
     bool extend = false;
 
     using value_type = concepts::interleave_common_t<I1, I2>;
-    using reference = value_type;
+    using reference = std::common_reference_t<
+      iter_reference_t<I1>, iter_reference_t<I2>>;
     using difference_type = std::common_type_t<
       iter_difference_t<I1>, iter_difference_t<I2>>;
     using iterator_category = std::input_iterator_tag;
@@ -78,19 +82,24 @@ namespace genex::views::detail::impl {
       if (it2 == st2 and it1 != st1) { use_first = true; }
     }
 
-    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
+    GENEX_INLINE constexpr auto deref() const -> reference {
       if (use_first) {
-        if (it1 != st1) { return *it1; }
-        return *it2;
+        if (it1 != st1) { return static_cast<reference>(*it1); }
+        return static_cast<reference>(*it2);
       }
       else {
-        if (it2 != st2) { return *it2; }
-        return *it1;
+        if (it2 != st2) { return static_cast<reference>(*it2); }
+        return static_cast<reference>(*it1);
       }
     }
 
     GENEX_INLINE friend constexpr auto operator==(
       const interleave_iterator &self, const interleave_iterator &) -> bool {
+      return self.done();
+    }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const interleave_iterator &self, interleave_sentinel) -> bool {
       return self.done();
     }
 
@@ -124,6 +133,11 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
+      return interleave_sentinel();
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::same_as<I1, S1> and std::same_as<I2, S2> {
       return interleave_iterator(st1, st1, st2, st2, extend);
     }
 

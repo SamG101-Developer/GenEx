@@ -24,6 +24,11 @@ namespace genex::views::detail::concepts {
 }
 
 namespace genex::views::detail::impl {
+  template <typename S>
+  struct cast_static_sentinel {
+    GENEX_NO_UNIQUE_ADDRESS S st;
+  };
+
   template <typename To, typename I, typename S>
   requires concepts::static_castable_iters<To, I, S>
   struct cast_static_iterator :
@@ -48,6 +53,11 @@ namespace genex::views::detail::impl {
     GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
       return static_cast<To>(*it);
     }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const cast_static_iterator &self, const cast_static_sentinel<S> &that) -> bool {
+      return self.it == that.st;
+    }
   };
 
   template <typename To, typename I, typename S>
@@ -66,6 +76,11 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
+      return cast_static_sentinel<S>{st};
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::same_as<I, S> {
       return cast_static_iterator<To, I, S>(st);
     }
 

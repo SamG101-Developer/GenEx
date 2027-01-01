@@ -24,6 +24,11 @@ namespace genex::views::detail::concepts {
 }
 
 namespace genex::views::detail::impl {
+  template <typename S>
+  struct move_sentinel {
+    GENEX_NO_UNIQUE_ADDRESS S st;
+  };
+
   template <typename I, typename S>
   requires concepts::movable_iters<I, S>
   struct move_iterator : genex::detail::adaptor_ops<move_iterator<I, S>> {
@@ -48,6 +53,11 @@ namespace genex::views::detail::impl {
     GENEX_INLINE constexpr auto deref() const -> reference {
       return static_cast<reference>(*it);
     }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const move_iterator &self, const move_sentinel<S> &that) -> bool {
+      return self.it == that.st;
+    }
   };
 
   template <typename I, typename S>
@@ -66,6 +76,11 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
+      return move_sentinel<S>{st};
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::same_as<I, S> {
       return move_iterator<I, S>(st);
     }
 
