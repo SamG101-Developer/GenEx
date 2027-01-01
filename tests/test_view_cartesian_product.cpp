@@ -134,6 +134,69 @@ TEST(GenexViewsCartesianProduct, RvaluesOutliveTheStatement) {
   EXPECT_EQ(rng | genex::to<std::vector>(), (pairs{{1, 3}, {1, 4}, {2, 3}, {2, 4}}));
 }
 
+// Collecting uses nested loops over values that are cheap to copy, and short last ranges are collected differently.
+TEST(GenexViewsCartesianProduct, CollectsTheSameAsIterating) {
+  const auto check = [](const auto &rng) {
+    auto exp = std::vector<typename decltype(rng.begin())::value_type>();
+    for (auto &&x : rng) { exp.emplace_back(x); }
+    EXPECT_EQ(rng | genex::to<std::vector>(), exp);
+    EXPECT_EQ(exp.size(), rng.size());
+  };
+  const auto ints = [](const int count) { return genex::views::iota(0, count) | genex::to<std::vector>(); };
+
+  for (const auto count : {0, 1, 2, 3, 4, 5, 7, 8, 9, 16, 33}) {
+    const auto inner = ints(count);
+    const auto two = ints(2);
+    const auto three = ints(3);
+    check(genex::views::cartesian_product(three, inner));
+    check(genex::views::cartesian_product(inner, three));
+    check(genex::views::cartesian_product(two, three, inner));
+    check(genex::views::cartesian_product(two, inner, three));
+  }
+}
+
+TEST(GenexViewsCartesianProduct, CollectsMixedTypes) {
+  const auto a = std::vector<char>{'a', 'b'};
+  const auto b = std::vector<double>{0.5, 1.5, 2.5, 3.5, 4.5};
+  const auto c = std::vector<bool>{true, false, true, true, false, true};
+  const auto rng = genex::views::cartesian_product(a, b, c) | genex::to<std::vector>();
+
+  auto exp = std::vector<std::tuple<char, double, bool>>();
+  for (const auto x : a) {
+    for (const auto y : b) {
+      for (const auto z : c) { exp.emplace_back(x, y, z); }
+    }
+  }
+  EXPECT_EQ(rng, exp);
+}
+
+TEST(GenexViewsCartesianProduct, AppendsToWhatIsThere) {
+  const auto a = std::vector{1, 2};
+  for (const auto count : {1, 4, 5, 6, 7, 20}) {
+    const auto inner = genex::views::iota(0, count) | genex::to<std::vector>();
+    const auto rng = genex::views::cartesian_product(a, inner);
+    auto exp = pairs{{0, 0}};
+    for (const auto x : a) { for (const auto y : inner) { exp.emplace_back(x, y); } }
+
+    auto out = pairs{{0, 0}};
+    rng.append_to(out);
+    EXPECT_EQ(out, exp);
+  }
+}
+
+TEST(GenexViewsCartesianProduct, CollectsIntoContainersWithoutReserve) {
+  const auto a = std::vector{1, 2};
+  const auto b = std::vector{3, 4, 5, 6};
+  const auto exp = genex::views::cartesian_product(a, b) | genex::to<std::vector>();
+  EXPECT_EQ(genex::views::cartesian_product(a, b) | genex::to<std::list>(), std::list(exp.begin(), exp.end()));
+}
+
+static_assert([] {
+  const auto a = std::array{1, 2};
+  const auto b = std::array{1, 2, 3, 4, 5, 6, 7};
+  return (genex::views::cartesian_product(a, b) | genex::to<std::vector>()).size();
+}() == 14);
+
 static_assert([] {
   const auto a = std::array{1, 2, 3};
   const auto b = std::array{10, 20};

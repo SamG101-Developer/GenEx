@@ -6,6 +6,7 @@ export import genex.pipe;
 import genex.concepts;
 import genex.detail.iterator_ops;
 import genex.detail.range_closure;
+import genex.detail.sized_fill_iterator;
 import genex.detail.tuple;
 import genex.iterators.access;
 import genex.subrange;
@@ -38,6 +39,20 @@ namespace genex::views::detail::concepts {
     (input_range<Rngs> and ...) and
     cartesian_productable_iters<
       std::tuple<iterator_t<Rngs>...>, std::tuple<sentinel_t<Rngs>...>>;
+
+  /// The elements have to be cheap to copy, as the ones from every range but the
+  /// last are held on to while the last is walked. "Out" goes first here, as the
+  /// ranges are a pack.
+  template <typename Out, typename... Rngs>
+  concept cartesian_product_appendable_range =
+    (std::sized_sentinel_for<sentinel_t<Rngs>, iterator_t<Rngs>> and ...) and
+    (std::is_trivially_copyable_v<range_value_t<Rngs>> and ...) and
+    std::random_access_iterator<
+      std::tuple_element_t<sizeof...(Rngs) - 1, std::tuple<iterator_t<Rngs>...>>> and
+    has_member_reserve<Out> and
+    has_member_push_back<Out> and
+    std::same_as<typename Out::value_type, std::tuple<range_value_t<Rngs>...>> and
+    requires(Out &out, const typename Out::value_type *p) { out.insert(out.end(), p, p); };
 }
 
 namespace genex::views::detail::impl {
@@ -108,6 +123,35 @@ namespace genex::views::detail::impl {
     }
   };
 
+  /// One pass over the last range, with the elements from the others fixed. It's
+  /// only for filling a container, which is why it claims to be random access
+  /// despite returning prvalues.
+  template <typename Value, typename I, typename... Fixed>
+  struct cartesian_product_row_iterator :
+    genex::detail::adaptor_ops<cartesian_product_row_iterator<Value, I, Fixed...>> {
+    I it;
+    std::tuple<Fixed...> fixed;
+
+    using value_type = Value;
+    using reference = Value;
+    using pointer = void;
+    using difference_type = iter_difference_t<I>;
+    using iterator_category = std::random_access_iterator_tag;
+
+    GENEX_INLINE constexpr cartesian_product_row_iterator() = default;
+
+    GENEX_INLINE constexpr cartesian_product_row_iterator(
+      I first, const Fixed &... fixed) :
+      it(std::move(first)), fixed(fixed...) {
+    }
+
+    GENEX_INLINE constexpr auto deref() const -> Value {
+      return [&]<std::size_t... Is>(std::index_sequence<Is...>) -> Value {
+        return Value(std::get<Is>(fixed)..., *it);
+      }(std::index_sequence_for<Fixed...>{});
+    }
+  };
+
   template <typename... Rngs>
   requires concepts::cartesian_productable_range<Rngs...>
   struct cartesian_product_view : view_base {
@@ -135,6 +179,54 @@ namespace genex::views::detail::impl {
       return [&]<std::size_t... Is>(std::index_sequence<Is...>) {
         return (static_cast<std::size_t>(std::get<Is>(sts) - std::get<Is>(its)) * ...);
       }(std::index_sequence_for<Rngs...>{});
+    }
+
+    /// Stepping an iterator has to check for the last range running out on every
+    /// element, and the next element depends on the answer. Nested loops don't,
+    /// which lets the compiler vectorize the innermost one. Starting each of its
+    /// runs has a cost though, which a short last range doesn't make back.
+    template <typename Out>
+    requires concepts::cartesian_product_appendable_range<Out, Rngs...>
+    constexpr auto append_to(Out &out) const -> void {
+      constexpr auto shortest_row = 6;
+      constexpr auto last = sizeof...(Rngs) - 1;
+      const auto count = size();
+      if (count == 0) { return; }
+
+      if (std::get<last>(sts) - std::get<last>(its) >= shortest_row) {
+        out.reserve(out.size() + count);
+        append_rows(out);
+      }
+      else if (out.empty()) {
+        using fill_t = genex::detail::sized_fill_iterator<cartesian_product_iterator<Rngs...>>;
+        const auto first = begin();
+        out = Out(fill_t{{}, first, static_cast<std::ptrdiff_t>(count)}, fill_t{{}, first, 0});
+      }
+      else {
+        out.reserve(out.size() + count);
+        for (auto it = begin(); it != end(); ++it) { out.push_back(*it); }
+      }
+    }
+
+  private:
+    /// Each level loops over one range, and passes its element to the next. The
+    /// last inserts all of its range at once.
+    template <typename Out, typename... Fixed>
+    constexpr auto append_rows(Out &out, const Fixed... fixed) const -> void {
+      constexpr auto level = sizeof...(Fixed);
+      const auto &first = std::get<level>(its);
+      const auto &last = std::get<level>(sts);
+      if constexpr (level + 1 < sizeof...(Rngs)) {
+        using value_t = std::tuple_element_t<level, std::tuple<range_value_t<Rngs>...>>;
+        for (auto it = first; it != last; ++it) {
+          append_rows(out, fixed..., static_cast<value_t>(*it));
+        }
+      }
+      else {
+        using row_t = cartesian_product_row_iterator<
+          typename Out::value_type, std::remove_cvref_t<decltype(first)>, Fixed...>;
+        out.insert(out.end(), row_t(first, fixed...), row_t(first + (last - first), fixed...));
+      }
     }
   };
 }
