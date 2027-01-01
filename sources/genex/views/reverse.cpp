@@ -11,10 +11,12 @@ import genex.iterators.prev;
 import std;
 
 namespace genex::views::detail::concepts {
+  /// It starts from the end, so that has to be somewhere to step back from.
   template <typename I, typename S>
   concept reversible_iters =
     std::bidirectional_iterator<I> and
-    std::sentinel_for<S, I>;
+    std::sentinel_for<S, I> and
+    std::convertible_to<S, I>;
 
   template <typename Rng>
   concept reversible_range =
@@ -29,7 +31,6 @@ namespace genex::views::detail::impl {
   struct reverse_iterator :
     genex::detail::iterator_ops<reverse_iterator<I, S>> {
     I it;
-    GENEX_NO_UNIQUE_ADDRESS S st;
 
     using value_type = iter_value_t<I>;
     using reference = iter_reference_t<I>;
@@ -43,8 +44,8 @@ namespace genex::views::detail::impl {
 
     GENEX_INLINE constexpr reverse_iterator() = default;
 
-    GENEX_INLINE constexpr explicit reverse_iterator(I first, S last) :
-      it(std::move(first)), st(std::move(last)) {
+    GENEX_INLINE constexpr explicit reverse_iterator(I first) :
+      it(std::move(first)) {
     }
 
     GENEX_INLINE constexpr auto next() -> void {
@@ -90,11 +91,11 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto begin() const {
-      return reverse_iterator<I, S>(st, it);
+      return reverse_iterator<I, S>(st);
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
-      return reverse_iterator<I, S>(it, st);
+      return reverse_iterator<I, S>(it);
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const

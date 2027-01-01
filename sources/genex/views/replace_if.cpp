@@ -28,18 +28,25 @@ namespace genex::views::detail::concepts {
 }
 
 namespace genex::views::detail::impl {
+  template <typename S>
+  struct replace_sentinel {
+    GENEX_NO_UNIQUE_ADDRESS S st;
+  };
+
   template <typename I, typename S, typename Pred, typename New, typename Proj>
   requires concepts::replaceable_if_iters<I, S, Pred, New, Proj>
   struct replace_iterator :
     genex::detail::adaptor_ops<replace_iterator<I, S, Pred, New, Proj>> {
     I it;
-    GENEX_NO_UNIQUE_ADDRESS S st;
-    GENEX_NO_UNIQUE_ADDRESS Pred pred;
+    GENEX_NO_UNIQUE_ADDRESS meta::box<Pred> pred;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
-    GENEX_NO_UNIQUE_ADDRESS Proj proj;
+    GENEX_NO_UNIQUE_ADDRESS meta::box<Proj> proj;
 
+    // The new value is held here, so a reference to it would dangle as soon as
+    // a temporary iterator was dereferenced: this always returns by value.
     using value_type = iter_value_t<I>;
-    using reference = iter_reference_t<I>;
+    using reference = std::remove_cvref_t<
+      decltype(false ? std::declval<const New&>() : *std::declval<const I&>())>;
     using difference_type = iter_difference_t<I>;
     using iterator_concept = iter_strength_t<I>;
     using iterator_category = legacy_iter_category_t<
@@ -48,14 +55,19 @@ namespace genex::views::detail::impl {
     GENEX_INLINE constexpr replace_iterator() = default;
 
     GENEX_INLINE constexpr replace_iterator(
-      I first, S last, Pred pred, New new_val, Proj proj) :
-      it(std::move(first)), st(std::move(last)),
+      I first, Pred pred, New new_val, Proj proj) :
+      it(std::move(first)),
       pred(std::move(pred)), new_value(std::move(new_val)),
       proj(std::move(proj)) {
     }
 
-    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
-      return meta::invoke(pred, meta::invoke(proj, *it)) ? new_value : *it;
+    GENEX_INLINE constexpr auto deref() const -> reference {
+      return meta::invoke(*pred, meta::invoke(*proj, *it)) ? new_value : *it;
+    }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const replace_iterator &self, const replace_sentinel<S> &that) -> bool {
+      return self.it == that.st;
     }
   };
 
@@ -77,11 +89,18 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto begin() const {
-      return replace_iterator(it, st, pred, new_value, proj);
+      return replace_iterator<I, S, Pred, New, Proj>(
+        it, pred, new_value, proj);
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::convertible_to<S, I> {
+      return replace_iterator<I, S, Pred, New, Proj>(
+        st, pred, new_value, proj);
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
-      return replace_iterator(st, st, pred, new_value, proj);
+      return replace_sentinel<S>{st};
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const

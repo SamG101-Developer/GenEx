@@ -30,7 +30,11 @@ namespace genex::views::detail::impl {
     I it;
 
     using value_type = iter_value_t<I>;
-    using reference = iter_value_t<I>&&;
+    // An element that's returned by value is already safe to move from, and a
+    // reference to it would dangle.
+    using reference = std::conditional_t<
+      std::is_reference_v<iter_reference_t<I>>,
+      std::remove_reference_t<iter_reference_t<I>>&&, iter_reference_t<I>>;
     using difference_type = iter_difference_t<I>;
     using iterator_category = std::input_iterator_tag;
     using iterator_concept = iterator_category;
@@ -41,8 +45,8 @@ namespace genex::views::detail::impl {
       it(std::move(first)) {
     }
 
-    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
-      return std::move(*it);
+    GENEX_INLINE constexpr auto deref() const -> reference {
+      return static_cast<reference>(*it);
     }
   };
 

@@ -3,6 +3,7 @@ export module genex;
 // Core modules
 export import genex.closure;
 export import genex.concepts;
+export import genex.hash;
 export import genex.meta;
 export import genex.pipe;
 export import genex.span;

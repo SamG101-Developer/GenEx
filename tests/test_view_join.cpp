@@ -259,3 +259,19 @@ TEST(GenexViewsJoinWith, InnerViews) {
   static_assert(std::forward_iterator<decltype(rng.begin())>);
   EXPECT_EQ(rng | genex::to<std::vector>(), (std::vector{1, 2, 0, 3, 4, 0, 5}));
 }
+
+// The separator lives in the iterator, so this used to read it after the temporary iterator holding it had gone.
+TEST(GenexViewsJoinWith, OutlivesTemporaryIterators) {
+  const auto a = std::string(40, 'a');
+  const auto sep = std::string(40, '-');
+  auto nested = std::vector<std::vector<std::string>>{{a}, {a}};
+  const auto rng = nested | genex::views::join_with(sep);
+  static_assert(not std::is_reference_v<decltype(*rng.begin())>);
+  static_assert(std::forward_iterator<decltype(rng.begin())>);
+
+  auto it = rng.begin();
+  ++it;
+  auto &&stepped = *it++;
+  EXPECT_EQ(stepped, sep);
+  EXPECT_EQ(*it, a);
+}

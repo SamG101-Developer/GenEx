@@ -11,10 +11,12 @@ import genex.iterators.prev;
 import std;
 
 namespace genex::views::detail::concepts {
+  /// It starts from the end, so that has to be somewhere to step back from.
   template <typename I, typename S>
   concept move_reversible_iters =
     std::bidirectional_iterator<I> and
     std::sentinel_for<S, I> and
+    std::convertible_to<S, I> and
     std::movable<iter_value_t<I>>;
 
   template <typename Rng>
@@ -30,20 +32,23 @@ namespace genex::views::detail::impl {
   struct move_reverse_iterator :
     genex::detail::iterator_ops<move_reverse_iterator<I, S>> {
     I it;
-    GENEX_NO_UNIQUE_ADDRESS S st;
 
     using value_type = iter_value_t<I>;
     using difference_type = iter_difference_t<I>;
     using iterator_category = std::bidirectional_iterator_tag;
     using iterator_concept = iterator_category;
 
-    using reference = iter_value_t<I>&&;
+    // An element that's returned by value is already safe to move from, and a
+    // reference to it would dangle.
+    using reference = std::conditional_t<
+      std::is_reference_v<iter_reference_t<I>>,
+      std::remove_reference_t<iter_reference_t<I>>&&, iter_reference_t<I>>;
     using pointer = void;
 
     GENEX_INLINE constexpr move_reverse_iterator() = default;
 
-    GENEX_INLINE constexpr move_reverse_iterator(I first, S last) :
-      it(std::move(first)), st(std::move(last)) {
+    GENEX_INLINE constexpr explicit move_reverse_iterator(I first) :
+      it(std::move(first)) {
     }
 
     GENEX_INLINE constexpr auto next() -> void {
@@ -55,8 +60,8 @@ namespace genex::views::detail::impl {
       ++it;
     }
 
-    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
-      return std::move(*iterators::prev(it));
+    GENEX_INLINE constexpr auto deref() const -> reference {
+      return static_cast<reference>(*iterators::prev(it));
     }
 
     GENEX_INLINE friend constexpr auto operator==(
@@ -78,11 +83,11 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto begin() const {
-      return move_reverse_iterator(st, it);
+      return move_reverse_iterator<I, S>(st);
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
-      return move_reverse_iterator(it, it);
+      return move_reverse_iterator<I, S>(it);
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const

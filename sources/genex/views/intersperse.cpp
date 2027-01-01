@@ -43,8 +43,11 @@ namespace genex::views::detail::impl {
     GENEX_NO_UNIQUE_ADDRESS New new_value;
     bool yield_new = false;
 
+    // The separator is held here, so a reference to it would dangle as soon as
+    // a temporary iterator was dereferenced: this always returns by value.
     using value_type = iter_value_t<I>;
-    using reference = iter_reference_t<I>;
+    using reference = std::remove_cvref_t<
+      decltype(false ? std::declval<const New&>() : *std::declval<const I&>())>;
     using difference_type = iter_difference_t<I>;
     using iterator_concept = std::conditional_t<
       std::bidirectional_iterator<I>,
@@ -87,7 +90,7 @@ namespace genex::views::detail::impl {
       yield_new = not from_end;
     }
 
-    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
+    GENEX_INLINE constexpr auto deref() const -> reference {
       return yield_new ? new_value : *it;
     }
 

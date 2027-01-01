@@ -90,7 +90,8 @@ m.find(std::string_view{"key"});  // No temporary string is built.
 ```
 
 Strings, string views and contiguous ranges of integers hash their bytes, so `"abc"`, `std::string_view{"abc"}` and
-`std::vector<char>{'a', 'b', 'c'}` all hash the same. Hashes can be computed at compile time, and match the runtime
+`std::vector<char>{'a', 'b', 'c'}` all hash the same. Equal unordered containers hash the same, whatever order they hold
+their elements in. Hashes can be computed at compile time, and match the runtime
 result. Specialise `genex::hash` for your own types, using `genex::hash_combine` to fold together the members' hashes.
 
 ## License
