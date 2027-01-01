@@ -23,14 +23,7 @@ namespace genex::views::detail::concepts {
     std::movable<scan_acc_t<I, F, Init>> and
     std::constructible_from<scan_acc_t<I, F, Init>, Init> and
     std::invocable<F&, scan_acc_t<I, F, Init>&, iter_reference_t<I>> and
-    std::move_constructible<F>;
-
-  /// Whether "F" can be given the accumulator to reuse, rather than to copy.
-  template <typename I, typename F, typename Acc>
-  concept acc_movable_into =
-    std::invocable<F&, Acc, iter_reference_t<I>> and
-    std::constructible_from<
-      Acc, std::invoke_result_t<F&, Acc, iter_reference_t<I>>>;
+    std::copy_constructible<F>;
 
   template <typename Rng, typename F, typename Init>
   concept scannable_range =
@@ -48,6 +41,13 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     input_range<Rng> and
     summable_iters<iterator_t<Rng>, sentinel_t<Rng>, F>;
+
+  /// Whether "F" can be given the accumulator to reuse, rather than to copy.
+  template <typename I, typename F, typename Acc>
+  concept acc_movable_into =
+    std::invocable<F&, Acc, iter_reference_t<I>> and
+    std::constructible_from<
+      Acc, std::invoke_result_t<F&, Acc, iter_reference_t<I>>>;
 }
 
 namespace genex::views::detail::impl {
@@ -58,7 +58,7 @@ namespace genex::views::detail::impl {
   struct scan_iterator :
     genex::detail::iterator_ops<scan_iterator<I, S, F, Acc>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS meta::box<F> op;
     std::optional<Acc> acc;
 
@@ -121,7 +121,7 @@ namespace genex::views::detail::impl {
   requires std::input_iterator<I> and std::sentinel_for<S, I>
   struct scan_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS F op;
     std::optional<Acc> seed;
 

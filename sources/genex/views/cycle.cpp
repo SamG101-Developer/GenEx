@@ -5,7 +5,6 @@ export module genex.views.cycle;
 export import genex.pipe;
 import genex.concepts;
 import genex.detail.iterator_ops;
-import genex.iterators.distance;
 import genex.iterators.iter_pair;
 import std;
 
@@ -30,7 +29,7 @@ namespace genex::views::detail::impl {
   struct cycle_iterator : genex::detail::iterator_ops<cycle_iterator<I, S>> {
     I it;
     I begin;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     using value_type = iter_value_t<I>;
     using reference = iter_reference_t<I>;
@@ -77,7 +76,7 @@ namespace genex::views::detail::impl {
   struct cycle_view : view_base {
     I it;
     I it_cpy;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr cycle_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S) and SAFE_CTOR(I, I&)) :

@@ -4,7 +4,6 @@ module;
 export module genex.views.materialize;
 export import genex.pipe;
 import genex.concepts;
-import genex.iterators.iter_pair;
 import genex.subrange;
 import genex.to_container;
 import std;

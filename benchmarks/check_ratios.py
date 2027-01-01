@@ -10,20 +10,22 @@ apply to every pair:
  - Regression: a ratio must not get more than --max-regression times worse than the baseline. Without this, something
    far faster than range-v3 could lose most of its lead and still pass.
 
-A baseline only means something for the toolchain that made it, so the regression rule is skipped with a warning if the
-compiler or range-v3 differ, or if there is no baseline yet.
+A baseline only means something for the CPU and toolchain that made it: the same code can have a ratio several times
+bigger on one runner's CPU than on another's. So there is a file per CPU model in benchmarks/baselines, and the
+regression rule is skipped with a warning if there isn't one for this CPU yet, or if its compiler or range-v3 differ.
 
 The algorithms are run at each of --offsets, which set how their data is aligned (see benchmark_algorithms.cpp), and each
 pair is judged by its worst one. Otherwise a loop that is only fast for aligned data would pass or fail depending on the
 luck of the allocator. Nothing else uses the offset, so nothing else is repeated: taking the worst of two identical runs
 would only make noise more likely to fail.
 
-Run with --update-baseline to write a new baseline from this run's results, which then needs committing.
+Run with --update-baseline to write a new baseline for this CPU from this run's results, which then needs committing.
 """
 
 import argparse
 import json
 import os
+import re
 import statistics
 import subprocess
 import sys
@@ -79,7 +81,7 @@ def worst_of(runs: dict[int, dict[str, dict[str, float]]]) -> dict[str, dict[str
 
 
 def cpu_model() -> str:
-    """Goes in with the results, as shared runners vary and ratios can move with the CPU."""
+    """Picks the baseline, as shared runners vary and ratios move with the CPU."""
     try:
         for line in Path("/proc/cpuinfo").read_text().splitlines():
             if line.startswith("model name"):
@@ -87,6 +89,18 @@ def cpu_model() -> str:
     except OSError:
         pass
     return "unknown"
+
+
+def file_for(directory: Path, cpu: str) -> Path:
+    """Where a CPU's results go, such as amd-epyc-9v74-80-core-processor.json."""
+    return directory / f"{re.sub(r'[^a-z0-9]+', '-', cpu.lower()).strip('-')}.json"
+
+
+def write_results(directory: Path, results: dict) -> Path:
+    path = file_for(directory, results["cpu"])
+    directory.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+    return path
 
 
 def annotate(level: str, message: str) -> None:
@@ -104,9 +118,10 @@ def summarize(lines: list[str]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--binary", required=True, help="the GenExBenchmark executable")
-    parser.add_argument("--baseline", type=Path, default=Path(__file__).with_name("baseline.json"))
-    parser.add_argument("--output", type=Path, help="also write this run's results here, in the baseline's format")
-    parser.add_argument("--update-baseline", action="store_true", help="write the results to --baseline and pass")
+    parser.add_argument("--baselines", type=Path, default=Path(__file__).with_name("baselines"),
+                        help="the directory with a baseline for each CPU model")
+    parser.add_argument("--output", type=Path, help="also write this run's results to this directory, as a baseline")
+    parser.add_argument("--update-baseline", action="store_true", help="write the results to --baselines and pass")
     parser.add_argument("--compiler", default="unknown", help="identifies the compiler the baseline is for")
     parser.add_argument("--range-v3", default="unknown", help="identifies the range-v3 the baseline is for")
     parser.add_argument("--rounds", type=int, default=5)
@@ -131,17 +146,18 @@ def main() -> int:
     results = {"compiler": args.compiler, "range_v3": args.range_v3, "cpu": cpu_model(), "pairs": pairs}
     print(f"Ran on: {results['cpu']}")
     if args.output:
-        args.output.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
+        write_results(args.output, results)
     if args.update_baseline:
-        args.baseline.write_text(json.dumps(results, indent=2, sort_keys=True) + "\n")
-        print(f"Wrote a baseline of {len(pairs)} pairs to {args.baseline}")
+        print(f"Wrote a baseline of {len(pairs)} pairs to {write_results(args.baselines, results)}")
         return 0
 
     baseline = None
-    if not args.baseline.exists():
-        annotate("warning", f"There's no baseline at {args.baseline}, so only parity is being checked.")
+    path = file_for(args.baselines, results["cpu"])
+    if not path.exists():
+        annotate(
+            "warning", f"There's no baseline for {results['cpu']} at {path}, so only parity is being checked.")
     else:
-        candidate = json.loads(args.baseline.read_text())
+        candidate = json.loads(path.read_text())
         if (candidate["compiler"], candidate["range_v3"]) != (args.compiler, args.range_v3):
             annotate(
                 "warning",

@@ -158,6 +158,7 @@ GENEX_BENCH_ACTION(Take, ascending, take(500), take(500));
 GENEX_BENCH_ACTION(TakeWhile, ascending, take_while(is_small), take_while(is_small));
 GENEX_BENCH_ACTION(Transform, ascending, transform(twice), transform(twice));
 GENEX_BENCH_ACTION(Unique, runs, unique, unique);
+GENEX_BENCH_ACTION(Unique_NoRepeats, ascending, unique, unique);
 
 static void BM_StdRanges_ActionConcat(benchmark::State &state) {
   const auto lhs = ascending();

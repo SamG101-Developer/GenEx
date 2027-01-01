@@ -41,9 +41,9 @@ namespace genex::views::detail::impl {
   struct interleave_iterator :
     genex::detail::iterator_ops<interleave_iterator<I1, S1, I2, S2>> {
     I1 it1;
-    S1 st1;
+    GENEX_NO_UNIQUE_ADDRESS S1 st1;
     I2 it2;
-    S2 st2;
+    GENEX_NO_UNIQUE_ADDRESS S2 st2;
     bool use_first = true;
     bool extend = false;
 
@@ -106,9 +106,9 @@ namespace genex::views::detail::impl {
   requires concepts::interleavable_iters<I1, S1, I2, S2>
   struct interleave_view : view_base {
     I1 it1;
-    S1 st1;
+    GENEX_NO_UNIQUE_ADDRESS S1 st1;
     I2 it2;
-    S2 st2;
+    GENEX_NO_UNIQUE_ADDRESS S2 st2;
     bool extend;
 
     GENEX_INLINE constexpr interleave_view(
@@ -166,7 +166,7 @@ namespace genex::views {
     }
 
     template <typename Rng2>
-    requires range<Rng2>
+    requires input_range<Rng2>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Rng2 &&rng2, bool extend = true) const {
       return genex::detail::bind_range_back(

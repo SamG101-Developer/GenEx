@@ -19,7 +19,8 @@ namespace genex::views::detail::concepts {
   concept splittable_iters =
     std::forward_iterator<I> and
     std::sentinel_for<S, I> and
-    indirect_equivalence_relation<operations::eq, I, std::remove_cvref_t<E> const*>;
+    indirect_equivalence_relation<operations::eq, I, std::remove_cvref_t<E> const*> and
+    std::copy_constructible<E>;
 
   template <typename Rng, typename E>
   concept splittable_range =
@@ -44,7 +45,7 @@ namespace genex::views::detail::impl {
   struct split_iterator : genex::detail::iterator_ops<split_iterator<I, S, E>> {
     I it;
     I field_end;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     E elem;
 
     using value_type = genex::subrange<I>;
@@ -129,7 +130,7 @@ namespace genex::views::detail::impl {
   requires detail::concepts::splittable_iters<I, S, E>
   struct split_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     E elem;
 
     GENEX_INLINE constexpr split_view(I first, S last, E e) noexcept(

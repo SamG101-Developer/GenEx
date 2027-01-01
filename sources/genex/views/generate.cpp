@@ -14,7 +14,7 @@ namespace genex::views::detail::concepts {
     std::invocable<F&> and
     not std::is_void_v<std::invoke_result_t<F&>> and
     std::movable<std::remove_cvref_t<std::invoke_result_t<F&>>> and
-    std::move_constructible<F>;
+    std::copy_constructible<F>;
 }
 
 namespace genex::views::detail::impl {
@@ -119,7 +119,7 @@ namespace genex::views {
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       F f, const Int count) const noexcept(
       SAFE_CTOR(detail::impl::generate_view<F, true>, F, std::ptrdiff_t) and
-      SAFE_MOVE(F)) {
+      SAFE_MOVE(F) and SAFE_MOVE(Int)) {
       GENEX_ASSERT(count >= 0);
       return detail::impl::generate_view<F, true>(
         std::move(f), static_cast<std::ptrdiff_t>(count));

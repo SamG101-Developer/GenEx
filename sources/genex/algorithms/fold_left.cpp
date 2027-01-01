@@ -16,8 +16,8 @@ namespace genex::algorithms::detail::concepts {
     std::sentinel_for<S, I> and
     std::movable<Acc> and
     std::constructible_from<Acc, Init> and
-    std::invocable<F, Acc, iter_reference_t<I>> and
-    std::convertible_to<std::invoke_result_t<F, Acc, iter_reference_t<I>>, Acc>;
+    std::invocable<F&, Acc, iter_reference_t<I>> and
+    std::convertible_to<std::invoke_result_t<F&, Acc, iter_reference_t<I>>, Acc>;
 
   template <typename Rng, typename Init, typename F>
   concept left_foldable_range =

@@ -18,7 +18,8 @@ namespace genex::actions {
   struct reverse_fn : pipe_closure {
     template <typename Rng>
     requires detail::concepts::reversible_range<Rng>
-    constexpr auto operator()(Rng &&rng) const -> Rng {
+    GENEX_INLINE constexpr auto operator()(
+      Rng &&rng) const -> Rng {
       genex::reverse(rng);
       return std::forward<Rng>(rng);
     }

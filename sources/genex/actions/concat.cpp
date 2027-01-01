@@ -10,7 +10,6 @@ import genex.detail.sized_fill_iterator;
 import genex.detail.sized_slice;
 import genex.iterators.access;
 import genex.iterators.distance;
-import genex.meta;
 import std;
 
 namespace genex::actions::detail {
@@ -27,7 +26,8 @@ namespace genex::actions::detail {
 namespace genex::actions::detail::concepts {
   template <typename... Rngs>
   concept concatenatable_range =
-    sizeof...(Rngs) > 0 and (input_range<Rngs> and ...) and
+    sizeof...(Rngs) > 0 and
+    (input_range<Rngs> and ...) and
     requires { typename std::common_type_t<range_value_t<Rngs>...>; };
 
   /// Whether the whole range can go in one call. Knowing it up front means one
@@ -126,7 +126,7 @@ namespace genex::actions {
     /// chaining of different actions. Only applicable for 2 ranges.
     template <typename Rng1, typename Rng2>
     requires detail::concepts::bulk_concatenatable_range<Rng1, Rng2>
-    constexpr auto operator()(
+    GENEX_INLINE constexpr auto operator()(
       Rng1 &&rng1, Rng2 &&rng2) const -> Rng1 {
       using Source = detail::concat_source_t<Rng2>;
       rng1.insert(
@@ -140,7 +140,7 @@ namespace genex::actions {
     /// been worked out for the container.
     template <typename Rng1, typename Rng2>
     requires detail::concepts::sized_concatenatable_range<Rng1, Rng2>
-    constexpr auto operator()(
+    GENEX_INLINE constexpr auto operator()(
       Rng1 &&rng1, Rng2 &&rng2) const -> Rng1 {
       using fill_t = genex::detail::sized_fill_iterator<iterator_t<Rng2>>;
       const auto size = static_cast<std::ptrdiff_t>(detail::known_size(rng2));

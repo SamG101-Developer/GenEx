@@ -5,6 +5,7 @@ export module genex.actions.unique;
 export import genex.pipe;
 import genex.actions.erase;
 import genex.concepts;
+import genex.detail.block_test;
 import genex.detail.branch_sample;
 import genex.detail.partition_impl;
 import genex.iterators.access;
@@ -25,6 +26,16 @@ namespace genex::actions::detail::concepts {
   concept permutably_uniqueable_range =
     uniqueable_range<Rng, Comp, Proj> and
     permutable<iterator_t<Rng>>;
+
+  /// Whether each element can be compared to the one before it, rather than to
+  /// the last one kept, which lets a block be compared at once. That's the same
+  /// thing for plain values that are equal, but not for any comparison.
+  template <typename Rng, typename Comp, typename Proj>
+  concept block_uniqueable_range =
+    permutably_uniqueable_range<Rng, Comp, Proj> and
+    genex::detail::block_testable_elements<iterator_t<Rng>> and
+    std::same_as<Comp, operations::eq> and
+    std::same_as<Proj, meta::identity>;
 }
 
 namespace genex::actions::detail {
@@ -140,6 +151,23 @@ namespace genex::actions {
         }
       }
       rng.erase(++kept, std::move(last));
+      return std::forward<Rng>(rng);
+    }
+
+    template <
+      typename Rng, typename Comp = operations::eq,
+      typename Proj = meta::identity>
+    requires detail::concepts::block_uniqueable_range<Rng, Comp, Proj>
+    constexpr auto operator()(
+      Rng &&rng, Comp = {}, Proj = {}) const -> Rng {
+      auto first = iterators::begin(rng);
+      auto last = iterators::end(rng);
+      if (first == last) { return std::forward<Rng>(rng); }
+
+      auto dest = genex::detail::compact_blocks(
+        ++first, last,
+        [](const auto it) -> bool { return not (it[-1] == *it); });
+      rng.erase(std::move(dest), std::move(last));
       return std::forward<Rng>(rng);
     }
 

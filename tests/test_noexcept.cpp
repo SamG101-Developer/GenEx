@@ -2,11 +2,13 @@
 #include <gtest/gtest.h>
 #include <list>
 #include <stdexcept>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
 
 import genex.actions.clear;
+import genex.actions.erase;
 import genex.actions.filter;
 import genex.actions.pop_back;
 import genex.actions.remove;
@@ -22,6 +24,7 @@ import genex.operations.empty;
 import genex.operations.size;
 import genex.operations.tuple;
 import genex.span;
+import genex.strings.cases;
 import genex.views.drop;
 import genex.views.filter;
 import genex.views.materialize;
@@ -81,6 +84,8 @@ static_assert(noexcept(genex::views::stride(std::declval<vec_ref>(), 1)));
 // begin on an inner view can run a predicate, and an outer view calls it while being built.
 static_assert(not noexcept(genex::views::filter(genex::views::filter(std::declval<vec_ref>(), keep), keep)));
 
+static_assert(noexcept(genex::views::zip(std::declval<vec_ref>(), std::declval<vec_ref>())));
+
 // Allocating, and copying a range into a closure.
 static_assert(not noexcept(genex::views::materialize(std::declval<vec_ref>())));
 static_assert(not noexcept(genex::views::zip(std::declval<vec_ref>())));
@@ -97,6 +102,29 @@ static_assert(not noexcept(genex::actions::remove(std::declval<ThrowsOnCopy&>())
 static_assert(noexcept(genex::actions::clear(std::declval<vec_ref>())));
 static_assert(
   noexcept(genex::actions::pop_back(std::declval<vec_ref>())) == noexcept(std::declval<vec_ref>().pop_back()));
+static_assert(
+  noexcept(genex::actions::erase(std::declval<std::list<int>&>(), std::declval<list_iter>()))
+  == noexcept(std::declval<std::list<int>&>().erase(std::declval<list_iter>())));
+
+// Changing case is a transform, which only has to store the iterators.
+static_assert(noexcept(genex::strings::upper_case(std::declval<std::string&>())));
+static_assert(noexcept(genex::strings::lower_case(std::declval<std::string&>())));
+
+// The iterators are moved into the view along with everything else.
+static_assert(noexcept(genex::views::filter(std::declval<int*>(), std::declval<int*>(), keep)));
+
+// Binding stores what it's given, and negating is as safe as what's negated.
+static_assert(noexcept(genex::meta::bind_back(keep, std::declval<ThrowsOnCopy>())));
+static_assert(not noexcept(genex::meta::bind_back(keep, std::declval<ThrowsOnCopy&>())));
+static_assert(noexcept(genex::meta::not_(keep)));
+static_assert(not noexcept(genex::meta::not_(always_throws)(1)));
+
+// The tail holds copies, other than of what it can move from.
+static_assert(noexcept(genex::tuple_tail(1, 2)));
+static_assert(noexcept(genex::tuple_tail(1, std::declval<ThrowsOnCopy>())));
+static_assert(not noexcept(genex::tuple_tail(1, std::declval<ThrowsOnCopy&>())));
+static_assert(noexcept(genex::tuple_tail(std::declval<std::tuple<int, ThrowsOnCopy>>())));
+static_assert(not noexcept(genex::tuple_tail(std::declval<const std::tuple<int, ThrowsOnCopy>&>())));
 
 // A span built from a range calls its begin and end.
 static_assert(noexcept(genex::span<int>(std::declval<vec_ref>())));

@@ -10,14 +10,23 @@ import genex.views.zip;
 import std;
 
 namespace genex::views::detail::concepts {
+  template <typename I1, typename S1, typename I2, typename S2, typename F>
+  concept zip_withable_iters =
+    std::input_iterator<I1> and
+    std::input_iterator<I2> and
+    std::sentinel_for<S1, I1> and
+    std::sentinel_for<S2, I2> and
+    std::invocable<F&, iter_reference_t<I1>, iter_reference_t<I2>> and
+    std::copy_constructible<F>;
+
   template <typename Rng1, typename Rng2, typename F>
   concept zip_withable_range =
     non_dangling_range<Rng1> and
     non_dangling_range<Rng2> and
     input_range<Rng1> and
     input_range<Rng2> and
-    std::invocable<F&, range_reference_t<Rng1>, range_reference_t<Rng2>> and
-    std::move_constructible<F>;
+    zip_withable_iters<
+      iterator_t<Rng1>, sentinel_t<Rng1>, iterator_t<Rng2>, sentinel_t<Rng2>, F>;
 }
 
 namespace genex::views::detail::impl {

@@ -11,7 +11,7 @@ import std;
 namespace genex::algorithms::detail::impl {
   template <typename I, typename S, typename Pred, typename Proj>
   requires concepts::quantifiable_iters<I, S, Pred, Proj>
-  GENEX_INLINE constexpr auto do_any_of(
+  constexpr auto do_any_of(
     I first, S last, Pred pred, Proj proj) -> bool {
     for (; first != last; ++first) {
       if (meta::invoke(pred, meta::invoke(proj, *first))) { return true; }

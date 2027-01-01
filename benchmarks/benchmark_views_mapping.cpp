@@ -1,11 +1,14 @@
 #include "view_benchmarks.hpp"
 
+#include <optional>
+
 #include <range/v3/to_container.hpp>
 #include <range/v3/view/addressof.hpp>
 #include <range/v3/view/const.hpp>
 #include <range/v3/view/enumerate.hpp>
 #include <range/v3/view/filter.hpp>
 #include <range/v3/view/indirect.hpp>
+#include <range/v3/view/join.hpp>
 #include <range/v3/view/map.hpp>
 #include <range/v3/view/move.hpp>
 #include <range/v3/view/partial_sum.hpp>
@@ -20,6 +23,8 @@ import genex.views.as_const;
 import genex.views.cast_static;
 import genex.views.enumerate;
 import genex.views.filter;
+import genex.views.filter_map;
+import genex.views.flat_map;
 import genex.views.indirect;
 import genex.views.map;
 import genex.views.materialize;
@@ -35,6 +40,10 @@ import genex.views.tuple_nth;
 
 namespace {
   constexpr auto get_pointer = [](auto &&ptr) { return ptr.get(); };
+
+  constexpr auto three_from = [](const int x) { return std::array{x, x + 1, x + 2}; };
+  constexpr auto vector_from = [](const int x) { return std::vector<int>(20, x); };
+  constexpr auto even_halved = [](const int x) { return x % 2 == 0 ? std::optional(x / 2) : std::nullopt; };
 
   auto unique_pointers() -> std::vector<std::unique_ptr<int>> {
     auto data = std::vector<std::unique_ptr<int>>();
@@ -71,6 +80,25 @@ GENEX_BENCH_VIEW(
   Transform, bench::ascending,
   ranges::views::transform([](const int x) { return x * 2; }),
   genex::views::transform([](const int x) { return x * 2; }));
+
+// ranges-v3 has no flat_map view, so the baseline is the transform and join that it stands for.
+GENEX_BENCH_VIEW(
+  FlatMap, bench::ascending,
+  ranges::views::transform(three_from) | ranges::views::join,
+  genex::views::flat_map(three_from));
+
+GENEX_BENCH_VIEW(
+  FlatMap_Vectors, bench::ascending,
+  ranges::views::transform(vector_from) | ranges::views::join,
+  genex::views::flat_map(vector_from));
+
+// Nor does it have a filter_map view. Its version has to go through the optional in separate steps.
+GENEX_BENCH_VIEW(
+  FilterMap, bench::ascending,
+  ranges::views::transform(even_halved)
+    | ranges::views::filter([](const std::optional<int> &x) { return x.has_value(); })
+    | ranges::views::transform([](const std::optional<int> &x) { return *x; }),
+  genex::views::filter_map(even_halved));
 
 GENEX_BENCH_VIEW(AddressOf_Contiguous, bench::ascending, ranges::views::addressof, genex::views::address_of);
 GENEX_BENCH_VIEW(AsConst, bench::ascending, ranges::views::const_, genex::views::as_const);
@@ -142,6 +170,7 @@ GENEX_BENCH_MOVING_VIEW(MoveReverse, ranges::views::reverse | ranges::views::mov
 
 // These read every element themselves, rather than collecting them in a benchmarked container.
 static void BM_StdRanges_ViewEnumerate(benchmark::State &state) {
+  const auto arena = bench::arena_scope();
   auto vec = bench::ascending();
   for (auto _ : state) {
     for (auto [i, val] : vec | ranges::views::enumerate | ranges::to<std::vector>()) {
@@ -154,6 +183,7 @@ static void BM_StdRanges_ViewEnumerate(benchmark::State &state) {
 BENCHMARK(BM_StdRanges_ViewEnumerate);
 
 static void BM_Genex_V2_ViewEnumerate(benchmark::State &state) {
+  const auto arena = bench::arena_scope();
   auto vec = bench::ascending();
   for (auto _ : state) {
     for (auto [i, val] : vec | genex::views::enumerate | genex::to<std::vector>()) {

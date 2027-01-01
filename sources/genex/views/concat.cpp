@@ -16,13 +16,11 @@ namespace genex::views::detail::concepts {
   };
 
   template <typename... Is, typename... Ss>
+  requires (sizeof...(Is) > 0 and sizeof...(Is) == sizeof...(Ss))
   struct concatable_iters_helper<std::tuple<Is...>, std::tuple<Ss...>> {
     static constexpr bool value =
-      sizeof...(Is) > 0 and
-      sizeof...(Is) == sizeof...(Ss) and
       (std::input_iterator<Is> and ...) and
-      (std::sentinel_for<Ss, Is> and ...) and
-      (std::indirectly_readable<Is> and ...);
+      (std::sentinel_for<Ss, Is> and ...);
   };
 
   template <typename T1, typename T2>
@@ -35,6 +33,14 @@ namespace genex::views::detail::concepts {
     (input_range<Rngs> and ...) and
     concatable_iters<
       std::tuple<iterator_t<Rngs>...>, std::tuple<sentinel_t<Rngs>...>>;
+
+  /// "Out" goes first here, as the ranges are a pack.
+  template <typename Out, typename... Rngs>
+  concept concat_appendable_range =
+    (sized_range<Rngs> and ...) and
+    (std::same_as<iterator_t<Rngs>, sentinel_t<Rngs>> and ...) and
+    (std::derived_from<iter_category_t<iterator_t<Rngs>>, std::forward_iterator_tag> and ...) and
+    (requires(Out &out, iterator_t<Rngs> i) { out.insert(out.end(), i, i); } and ...);
 }
 
 namespace genex::views::detail::impl {
@@ -149,12 +155,9 @@ namespace genex::views::detail::impl {
     /// Each range can be inserted in one go, which a single loop stepping
     /// between them would have to do one by one.
     template <typename Out>
-    requires (sized_range<Rngs> and ...)
-      and (std::same_as<iterator_t<Rngs>, sentinel_t<Rngs>> and ...)
-      and (std::derived_from<iter_category_t<iterator_t<Rngs>>, std::forward_iterator_tag> and ...)
-      and (requires(Out &out, iterator_t<Rngs> i) { out.insert(out.end(), i, i); } and ...)
+    requires concepts::concat_appendable_range<Out, Rngs...>
     constexpr auto append_to(Out &out) const -> void {
-      out.reserve(size());
+      if constexpr (has_member_reserve<Out>) { out.reserve(size()); }
       [&]<std::size_t... Is>(std::index_sequence<Is...>) -> void {
         (out.insert(out.end(), std::get<Is>(its), std::get<Is>(sts)), ...);
       }(std::index_sequence_for<Rngs...>{});
@@ -193,6 +196,9 @@ namespace genex::views {
       Rngs &&... ranges) const noexcept(
       (SAFE_CALL(decltype(iterators::begin), Rngs&) and ...) and
       (SAFE_CALL(decltype(iterators::end), Rngs&) and ...) and
+      SAFE_CTOR(
+        detail::impl::concat_view<Rngs...>,
+        std::tuple<iterator_t<Rngs>...>, std::tuple<sentinel_t<Rngs>...>) and
       SAFE_MOVE(std::tuple<iterator_t<Rngs>...>) and
       SAFE_MOVE(std::tuple<sentinel_t<Rngs>...>)) {
       return detail::impl::concat_view<Rngs...>(

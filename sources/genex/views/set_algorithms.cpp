@@ -50,9 +50,9 @@ namespace genex::views::detail::impl {
   struct set_iterator : genex::detail::iterator_ops<set_iterator<
     Op, I1, S1, I2, S2, Comp, Proj1, Proj2>> {
     I1 it1;
-    S1 st1;
+    GENEX_NO_UNIQUE_ADDRESS S1 st1;
     I2 it2;
-    S2 st2;
+    GENEX_NO_UNIQUE_ADDRESS S2 st2;
     GENEX_NO_UNIQUE_ADDRESS Comp comp;
     GENEX_NO_UNIQUE_ADDRESS Proj1 proj1;
     GENEX_NO_UNIQUE_ADDRESS Proj2 proj2;
@@ -252,9 +252,9 @@ namespace genex::views::detail::impl {
     enum class side : unsigned char { none, first, second, both };
 
     I1 it1;
-    S1 st1;
+    GENEX_NO_UNIQUE_ADDRESS S1 st1;
     I2 it2;
-    S2 st2;
+    GENEX_NO_UNIQUE_ADDRESS S2 st2;
     GENEX_NO_UNIQUE_ADDRESS Comp comp;
     GENEX_NO_UNIQUE_ADDRESS Proj1 proj1;
     GENEX_NO_UNIQUE_ADDRESS Proj2 proj2;
@@ -343,9 +343,9 @@ namespace genex::views::detail::impl {
     I1, S1, I2, S2, Comp, Proj1, Proj2>
   struct set_algorithm_view : view_base {
     I1 first1;
-    S1 last1;
+    GENEX_NO_UNIQUE_ADDRESS S1 last1;
     I2 first2;
-    S2 last2;
+    GENEX_NO_UNIQUE_ADDRESS S2 last2;
     GENEX_NO_UNIQUE_ADDRESS Comp comp;
     GENEX_NO_UNIQUE_ADDRESS Proj1 proj1;
     GENEX_NO_UNIQUE_ADDRESS Proj2 proj2;
@@ -423,7 +423,7 @@ namespace genex::views {
     template <
       typename Rng2, typename Comp = operations::lt,
       typename Proj1 = meta::identity, typename Proj2 =meta::identity>
-    requires (range<Rng2> and not range<Comp>)
+    requires (input_range<Rng2> and not range<Comp>)
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Rng2 &&rng2, Comp comp = {}, Proj1 proj1 = {},
       Proj2 proj2 = {}) const {

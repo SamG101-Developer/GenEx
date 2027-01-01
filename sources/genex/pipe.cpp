@@ -97,11 +97,11 @@ namespace genex::detail {
       meta::invoke(self.m_adaptor, self.m_base).append_to(out);
     }
 
-    GENEX_INLINE constexpr auto base() && -> Base {
+    [[nodiscard]] GENEX_INLINE constexpr auto base() && -> Base {
       return std::forward<Base>(m_base);
     }
 
-    GENEX_INLINE constexpr auto adaptor() && -> Adaptor {
+    [[nodiscard]] GENEX_INLINE constexpr auto adaptor() && -> Adaptor {
       return std::move(m_adaptor);
     }
   };

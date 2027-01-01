@@ -15,6 +15,11 @@ namespace genex::conditional::detail::concepts {
     std::invocable<Pred, Rng> and
     std::invocable<Then> and
     std::convertible_to<std::invoke_result_t<Pred, Rng>, bool>;
+
+  template <typename Rng, typename Then>
+  concept conditionally_empty_range =
+    input_range<Rng> and
+    std::invocable<Then>;
 }
 
 namespace genex::conditional::detail::impl {
@@ -38,7 +43,8 @@ namespace genex::conditional::detail::impl {
     return std::forward<Rng>(rng);
   }
 
-  template <typename Rng, typename Then> // constraint?
+  template <typename Rng, typename Then>
+  requires concepts::conditionally_empty_range<Rng, Then>
   GENEX_INLINE constexpr auto do_if_empty(
     Rng &&rng, Then then) -> decltype(auto) {
     if (operations::empty(std::forward<Rng>(rng))) {
@@ -47,7 +53,8 @@ namespace genex::conditional::detail::impl {
     return std::forward<Rng>(rng);
   }
 
-  template <typename Rng, typename Then> // constraint?
+  template <typename Rng, typename Then>
+  requires concepts::conditionally_empty_range<Rng, Then>
   GENEX_INLINE constexpr auto do_if_not_empty(
     Rng &&rng, Then then) -> decltype(auto) {
     if (not operations::empty(std::forward<Rng>(rng))) {
@@ -58,7 +65,7 @@ namespace genex::conditional::detail::impl {
 }
 
 namespace genex {
-  struct if_fn {
+  struct if_fn : pipe_closure {
     template <typename Rng, typename Pred, typename Then>
     requires conditional::detail::concepts::conditionally_range<Rng, Pred, Then>
     GENEX_INLINE constexpr auto operator()(
@@ -77,7 +84,7 @@ namespace genex {
     }
   };
 
-  struct if_not_fn {
+  struct if_not_fn : pipe_closure {
     template <typename Rng, typename Pred, typename Then>
     requires conditional::detail::concepts::conditionally_range<Rng, Pred, Then>
     GENEX_INLINE constexpr auto operator()(
@@ -96,8 +103,9 @@ namespace genex {
     }
   };
 
-  struct if_empty_fn {
+  struct if_empty_fn : pipe_closure {
     template <typename Rng, typename Then>
+    requires conditional::detail::concepts::conditionally_empty_range<Rng, Then>
     GENEX_INLINE constexpr auto operator()(
       Rng &&rng, Then then) const -> decltype(auto) {
       return conditional::detail::impl::do_if_empty(
@@ -105,6 +113,7 @@ namespace genex {
     }
 
     template <typename Then>
+    requires closure_callable<Then>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Then then) const noexcept(
       SAFE_CTOR(if_empty_fn) and SAFE_MOVE(Then)) -> auto {
@@ -113,8 +122,9 @@ namespace genex {
     }
   };
 
-  struct if_not_empty_fn {
+  struct if_not_empty_fn : pipe_closure {
     template <typename Rng, typename Then>
+    requires conditional::detail::concepts::conditionally_empty_range<Rng, Then>
     GENEX_INLINE constexpr auto operator()(
       Rng &&rng, Then then) const -> decltype(auto) {
       return conditional::detail::impl::do_if_not_empty(
@@ -122,6 +132,7 @@ namespace genex {
     }
 
     template <typename Then>
+    requires closure_callable<Then>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Then then) const noexcept(
       SAFE_CTOR(if_not_empty_fn) and SAFE_MOVE(Then)) -> auto {

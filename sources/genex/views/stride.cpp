@@ -31,6 +31,12 @@ namespace genex::views::detail::concepts {
     strideable_iters<I, S, Int> and
     std::random_access_iterator<I> and
     std::sized_sentinel_for<S, I>;
+
+  template <typename I, typename S, typename Out>
+  concept stride_appendable_iters =
+    std::random_access_iterator<I> and
+    std::sized_sentinel_for<S, I> and
+    overwritable_with<Out, iter_reference_t<I>>;
 }
 
 namespace genex::views::detail::impl {
@@ -41,7 +47,7 @@ namespace genex::views::detail::impl {
   struct stride_iterator :
     genex::detail::iterator_ops<stride_iterator<I, S, Int>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     Int step;
 
     using value_type = iter_value_t<I>;
@@ -135,7 +141,7 @@ namespace genex::views::detail::impl {
   requires concepts::strideable_iters<I, S, Int>
   struct stride_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     Int step;
 
     GENEX_INLINE constexpr stride_view(I first, S last, Int step) noexcept(
@@ -158,8 +164,8 @@ namespace genex::views::detail::impl {
 
     /// Every position is known up front, so there is no need to work out each
     /// one from the last.
-    template <overwritable_with<iter_reference_t<I>> Out>
-    requires std::random_access_iterator<I> and std::sized_sentinel_for<S, I>
+    template <typename Out>
+    requires concepts::stride_appendable_iters<I, S, Out>
     constexpr auto append_to(Out &out) const -> void {
       const auto count = static_cast<std::size_t>(size());
       out.resize(count);

@@ -27,21 +27,21 @@ namespace genex::strings::detail::impl {
     template <typename C>
     requires char_like<C>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      C c) const -> C {
+      C c) const noexcept -> C {
       return c;
     }
 
     template <typename C>
     requires wide_char_like<C>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      C c) const -> C {
+      C c) const noexcept -> C {
       return static_cast<C>(std::towupper(static_cast<std::wint_t>(c)));
     }
 
     template <typename C>
     requires strict_char_like<C>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      C c) const -> C {
+      C c) const noexcept -> C {
       return static_cast<C>(std::toupper(static_cast<unsigned char>(c)));
     }
   };
@@ -51,21 +51,21 @@ namespace genex::strings::detail::impl {
     template <typename C>
     requires char_like<C>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      C c) const -> C {
+      C c) const noexcept -> C {
       return c;
     }
 
     template <typename C>
     requires wide_char_like<C>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      C c) const -> C {
+      C c) const noexcept -> C {
       return static_cast<C>(std::towlower(static_cast<std::wint_t>(c)));
     }
 
     template <typename C>
     requires strict_char_like<C>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      C c) const -> C {
+      C c) const noexcept -> C {
       return static_cast<C>(std::tolower(static_cast<unsigned char>(c)));
     }
   };
@@ -76,7 +76,9 @@ namespace genex::strings {
     template <typename I, typename S>
     requires detail::concepts::casable_iters<I, S>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      I first, S last) const {
+      I first, S last) const noexcept(
+      SAFE_CALL(decltype(views::transform), I, S, detail::impl::to_upper_fn) and
+      SAFE_MOVE(I) and SAFE_MOVE(S)) {
       return views::transform(
         std::move(first), std::move(last), detail::impl::to_upper_fn{});
     }
@@ -84,7 +86,8 @@ namespace genex::strings {
     template <typename Rng>
     requires detail::concepts::casable_range<Rng>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      Rng &&rng) const {
+      Rng &&rng) const noexcept(
+      SAFE_CALL(decltype(views::transform), Rng, detail::impl::to_upper_fn)) {
       return views::transform(
         std::forward<Rng>(rng), detail::impl::to_upper_fn{});
     }
@@ -94,7 +97,9 @@ namespace genex::strings {
     template <typename I, typename S>
     requires detail::concepts::casable_iters<I, S>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      I first, S last) const {
+      I first, S last) const noexcept(
+      SAFE_CALL(decltype(views::transform), I, S, detail::impl::to_lower_fn) and
+      SAFE_MOVE(I) and SAFE_MOVE(S)) {
       return views::transform(
         std::move(first), std::move(last), detail::impl::to_lower_fn{});
     }
@@ -102,7 +107,8 @@ namespace genex::strings {
     template <typename Rng>
     requires detail::concepts::casable_range<Rng>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      Rng &&rng) const {
+      Rng &&rng) const noexcept(
+      SAFE_CALL(decltype(views::transform), Rng, detail::impl::to_lower_fn)) {
       return views::transform(
         std::forward<Rng>(rng), detail::impl::to_lower_fn{});
     }

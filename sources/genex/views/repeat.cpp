@@ -7,11 +7,17 @@ import genex.concepts;
 import genex.detail.iterator_ops;
 import std;
 
+namespace genex::views::detail::concepts {
+  template <typename T>
+  concept repeatable_value =
+    std::copyable<T>;
+}
+
 namespace genex::views::detail::impl {
   struct repeat_sentinel {};
 
   template <typename T, bool Counted>
-  requires std::copyable<T>
+  requires concepts::repeatable_value<T>
   struct repeat_iterator :
     genex::detail::iterator_ops<repeat_iterator<T, Counted>> {
     T value;
@@ -50,7 +56,7 @@ namespace genex::views::detail::impl {
   };
 
   template <typename T, bool Counted>
-  requires std::copyable<T>
+  requires concepts::repeatable_value<T>
   struct repeat_view : view_base {
     T value;
     std::ptrdiff_t count;
@@ -84,18 +90,18 @@ namespace genex::views::detail::impl {
 namespace genex::views {
   struct repeat_fn : pipe_closure {
     template <typename T, typename Int>
-    requires std::copyable<T> and std::integral<Int>
+    requires detail::concepts::repeatable_value<T> and std::integral<Int>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       T value, const Int count) const noexcept(
       SAFE_CTOR(detail::impl::repeat_view<T, true>, T, std::ptrdiff_t) and
-      SAFE_MOVE(T)) {
+      SAFE_MOVE(T) and SAFE_MOVE(Int)) {
       GENEX_ASSERT(count >= 0);
       return detail::impl::repeat_view<T, true>(
         std::move(value), static_cast<std::ptrdiff_t>(count));
     }
 
     template <typename T>
-    requires std::copyable<T>
+    requires detail::concepts::repeatable_value<T>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       T value) const noexcept(
       SAFE_CTOR(detail::impl::repeat_view<T, false>, T, std::ptrdiff_t) and

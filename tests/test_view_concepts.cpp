@@ -2,22 +2,31 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
 
+import genex.actions.drop;
+import genex.actions.drop_while;
 import genex.actions.fill;
+import genex.actions.remove;
+import genex.actions.remove_if;
 import genex.actions.replace;
 import genex.actions.replace_if;
 import genex.actions.reverse;
+import genex.actions.slice;
 import genex.actions.sort;
+import genex.actions.take;
+import genex.actions.take_while;
 import genex.actions.transform;
 import genex.algorithms.for_each;
 import genex.concepts;
 import genex.to_container;
 import genex.views.address_of;
 import genex.views.as_const;
+import genex.views.cartesian_product;
 import genex.views.cast_dynamic;
 import genex.views.cast_static;
 import genex.views.chunk;
@@ -32,6 +41,8 @@ import genex.views.duplicates;
 import genex.views.empty;
 import genex.views.enumerate;
 import genex.views.filter;
+import genex.views.filter_map;
+import genex.views.flat_map;
 import genex.views.generate;
 import genex.views.in;
 import genex.views.indirect;
@@ -70,6 +81,8 @@ import genex.views.zip_with;
 namespace {
   constexpr auto yes = [](const int) { return true; };
   constexpr auto twice = [](const int x) { return x * 2; };
+  constexpr auto maybe = [](const int x) { return std::optional(x); };
+  constexpr auto pair_of = [](const int x) { return std::array{x, x}; };
   constexpr auto same = [](const int a, const int b) { return a == b; };
   constexpr auto add = [](const int a, const int b) { return a + b; };
 
@@ -89,6 +102,8 @@ namespace {
 
 CHECK_VIEW(v | genex::views::address_of);
 CHECK_VIEW(v | genex::views::as_const);
+CHECK_VIEW(genex::views::cartesian_product(v, w));
+CHECK_VIEW(v | genex::views::cartesian_product(w));
 CHECK_VIEW(v | genex::views::cast_static<long>);
 CHECK_VIEW(v | genex::views::chunk(2));
 CHECK_VIEW(v | genex::views::chunk_by(same));
@@ -101,6 +116,8 @@ CHECK_VIEW(v | genex::views::duplicates);
 CHECK_VIEW(genex::views::empty<int>);
 CHECK_VIEW(v | genex::views::enumerate);
 CHECK_VIEW(v | genex::views::filter(yes));
+CHECK_VIEW(v | genex::views::filter_map(maybe));
+CHECK_VIEW(v | genex::views::flat_map(pair_of));
 CHECK_VIEW(genex::views::generate([] { return 1; }));
 CHECK_VIEW(v | genex::views::in(w));
 CHECK_VIEW(pointers | genex::views::indirect);
@@ -161,6 +178,8 @@ namespace {
 
 CHECK_CALL(genex::views::transform(array, twice));
 CHECK_CALL(genex::views::filter(array, yes));
+CHECK_CALL(genex::views::filter_map(array, maybe));
+CHECK_CALL(genex::views::flat_map(array, pair_of));
 CHECK_CALL(genex::views::remove_if(array, yes));
 CHECK_CALL(genex::views::take_while(array, yes));
 CHECK_CALL(genex::views::drop_while(array, yes));
@@ -182,6 +201,19 @@ CHECK_CALL(genex::actions::replace(array, 1, 2));
 CHECK_CALL(genex::actions::fill(array, 1));
 CHECK_CALL(genex::actions::sort(array, std::less{}));
 CHECK_CALL(genex::for_each(array, [](int) {}));
+
+// These erase what they don't keep, which an array can't do.
+#define CHECK_NEEDS_ERASE(Action, ...)                                                       \
+  static_assert(std::is_invocable_v<decltype(genex::actions::Action), ints&, __VA_ARGS__>);  \
+  static_assert(not std::is_invocable_v<decltype(genex::actions::Action), std::array<int, 3>&, __VA_ARGS__>)
+
+CHECK_NEEDS_ERASE(drop, int);
+CHECK_NEEDS_ERASE(drop_while, decltype(yes));
+CHECK_NEEDS_ERASE(remove, int);
+CHECK_NEEDS_ERASE(remove_if, decltype(yes));
+CHECK_NEEDS_ERASE(slice, int, int);
+CHECK_NEEDS_ERASE(take, int);
+CHECK_NEEDS_ERASE(take_while, decltype(yes));
 
 // And none of that stops a pointer being a value, or a function pointer being a callable.
 static_assert(genex::closure_callable<int(*)(int)>);

@@ -32,7 +32,7 @@ namespace genex::views::detail::impl {
     genex::detail::iterator_ops<pairwise_iterator<I, S>> {
     I it;
     I snd;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     using value_type = std::pair<iter_value_t<I>, iter_value_t<I>>;
     using reference = std::pair<iter_reference_t<I>, iter_reference_t<I>>;
@@ -74,7 +74,7 @@ namespace genex::views::detail::impl {
   requires concepts::pairwiseable_iters<I, S>
   struct pairwise_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr pairwise_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :

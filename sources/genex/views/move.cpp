@@ -50,7 +50,7 @@ namespace genex::views::detail::impl {
   requires concepts::movable_iters<I, S>
   struct move_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr move_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :

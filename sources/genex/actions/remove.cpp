@@ -13,6 +13,7 @@ namespace genex::actions::detail::concepts {
   template <typename Rng, typename E, typename Proj>
   concept removable_range =
     forward_range<Rng> and
+    has_member_erase<Rng> and
     permutable<iterator_t<Rng>> and
     indirect_equivalence_relation<
       operations::eq,
@@ -24,7 +25,7 @@ namespace genex::actions {
   struct remove_fn : pipe_closure {
     template <typename Rng, typename E, typename Proj = meta::identity>
     requires detail::concepts::removable_range<Rng, E, Proj>
-    constexpr auto operator()(
+    GENEX_INLINE constexpr auto operator()(
       Rng &&rng, E elem, Proj proj = {}) const -> Rng {
       detail::keep_if(rng, [&]<typename T>(T &&x) -> bool {
         return not (meta::invoke(proj, std::forward<T>(x)) == elem);

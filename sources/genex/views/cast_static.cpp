@@ -14,7 +14,7 @@ namespace genex::views::detail::concepts {
   concept static_castable_iters =
     std::input_iterator<I> and
     std::sentinel_for<S, I> and
-    requires(iter_value_t<I> &&from) { static_cast<To>(from); };
+    requires(I it) { static_cast<To>(*it); };
 
   template <typename To, typename Rng>
   concept static_castable_range =
@@ -54,7 +54,7 @@ namespace genex::views::detail::impl {
     requires concepts::static_castable_iters<To, I, S>
   struct cast_static_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr cast_static_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :

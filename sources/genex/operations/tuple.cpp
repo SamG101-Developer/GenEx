@@ -40,19 +40,19 @@ namespace genex {
   };
 
   struct tuple_tail_fn {
-    template <typename... Ts>
-    requires (sizeof...(Ts) > 1)
+    template <typename T, typename... Ts>
+    requires (sizeof...(Ts) > 0)
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      Ts &&... args) const -> decltype(auto) {
-      return std::apply([]<typename... T0>(auto &&, T0 &&... rest) {
-        return std::make_tuple(std::forward<T0>(rest)...);
-      }, std::forward_as_tuple(std::forward<Ts>(args)...));
+      T &&, Ts &&... rest) const noexcept(
+      (SAFE_CTOR(std::decay_t<Ts>, Ts) and ...)) -> decltype(auto) {
+      return std::make_tuple(std::forward<Ts>(rest)...);
     }
 
-    template <typename... Ts>
-    requires (sizeof...(Ts) > 1)
+    template <typename T, typename... Ts>
+    requires (sizeof...(Ts) > 0)
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      std::tuple<Ts...> const &tpl) const -> decltype(auto) {
+      std::tuple<T, Ts...> const &tpl) const noexcept(
+      (SAFE_CTOR(std::decay_t<Ts>, const Ts&) and ...)) -> decltype(auto) {
       return std::apply([]<typename... T0>(auto &&, T0 &&... rest) {
         return std::make_tuple(std::forward<T0>(rest)...);
       }, tpl);
@@ -66,10 +66,11 @@ namespace genex {
       return std::make_tuple();
     }
 
-    template <typename... Ts>
-    requires (sizeof...(Ts) > 1)
+    template <typename T, typename... Ts>
+    requires (sizeof...(Ts) > 0)
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      std::tuple<Ts...> &&tpl) const -> decltype(auto) {
+      std::tuple<T, Ts...> &&tpl) const noexcept(
+      (SAFE_CTOR(std::decay_t<Ts>, Ts) and ...)) -> decltype(auto) {
       return std::apply([]<typename... T0>(auto &&, T0 &&... rest) {
         return std::make_tuple(std::forward<T0>(rest)...);
       }, std::move(tpl));

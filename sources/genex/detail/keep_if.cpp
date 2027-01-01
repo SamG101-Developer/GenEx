@@ -1,5 +1,6 @@
 export module genex.detail.keep_if;
 import genex.concepts;
+import genex.detail.block_test;
 import genex.detail.branch_sample;
 import genex.detail.partition_impl;
 import genex.iterators.access;
@@ -83,6 +84,16 @@ namespace genex::actions::detail {
         }
       }
     }
+    rng.erase(std::move(dest), std::move(last));
+  }
+
+  export template <typename Rng, typename Keep>
+  requires permutable<iterator_t<Rng>> and genex::detail::block_testable_elements<iterator_t<Rng>>
+  constexpr auto keep_if(Rng &rng, Keep keep) -> void {
+    auto last = iterators::end(rng);
+    auto dest = genex::detail::compact_blocks(
+      iterators::begin(rng), last,
+      [&](const auto it) -> bool { return keep(*it); });
     rng.erase(std::move(dest), std::move(last));
   }
 }

@@ -34,7 +34,7 @@ namespace genex::views::detail::impl {
   struct unique_iterator :
     genex::detail::iterator_ops<unique_iterator<I, S, Comp, Proj>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS meta::box<Comp> comp;
     GENEX_NO_UNIQUE_ADDRESS meta::box<Proj> proj;
 
@@ -81,7 +81,7 @@ namespace genex::views::detail::impl {
   requires concepts::uniqueable_iters<I, S, Comp, Proj>
   struct unique_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Comp comp;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 

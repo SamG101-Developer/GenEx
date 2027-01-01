@@ -17,21 +17,20 @@ namespace genex::views::detail::concepts {
   };
 
   template <typename... Is, typename... Ss>
+  requires (sizeof...(Is) > 0 and sizeof...(Is) == sizeof...(Ss))
   struct zippable_iters_helper<std::tuple<Is...>, std::tuple<Ss...>> {
     static constexpr bool value =
-      sizeof...(Is) > 0 and
-      sizeof...(Is) == sizeof...(Ss) and
       (std::input_iterator<Is> and ...) and
       (std::sentinel_for<Ss, Is> and ...);
   };
 
   template <typename T1, typename T2>
-  concept zippable_iters = zippable_iters_helper<T1, T2>::value;
+  concept zippable_iters =
+    zippable_iters_helper<T1, T2>::value;
 
   template <typename... Rngs>
   concept zippable_range =
     (non_dangling_range<Rngs> and ...) and
-    sizeof...(Rngs) > 0 and
     (input_range<Rngs> and ...) and
     zippable_iters<std::tuple<iterator_t<Rngs>...>, std::tuple<sentinel_t<Rngs>...>>;
 }
@@ -167,6 +166,9 @@ namespace genex::views {
       Rngs &&... ranges) const noexcept(
       (SAFE_CALL(decltype(iterators::begin), Rngs&) and ...) and
       (SAFE_CALL(decltype(iterators::end), Rngs&) and ...) and
+      SAFE_CTOR(
+        detail::impl::zip_view<Rngs...>,
+        std::tuple<iterator_t<Rngs>...>, std::tuple<sentinel_t<Rngs>...>) and
       SAFE_MOVE(std::tuple<iterator_t<Rngs>...>) and
       SAFE_MOVE(std::tuple<sentinel_t<Rngs>...>)) {
       return detail::impl::zip_view<Rngs...>(

@@ -6,7 +6,6 @@ export import genex.pipe;
 import genex.concepts;
 import genex.detail.counted_iterator;
 import genex.iterators.iter_pair;
-import genex.iterators.next;
 import genex.iterators.prev;
 import genex.meta;
 import genex.span;
@@ -66,7 +65,7 @@ namespace genex::views {
 
     template <typename I, typename S, typename Int>
     requires detail::concepts::droppable_last_iters<I, S, Int>
-    [[nodiscard]] constexpr auto operator()(
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       I first, S last, const Int n) const {
       return detail::impl::drop_last_counted(
         std::move(first), std::move(last),
@@ -104,7 +103,7 @@ namespace genex::views {
 
     template <typename Rng, typename Int>
     requires detail::concepts::droppable_last_range<Rng, Int>
-    [[nodiscard]] constexpr auto operator()(
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Rng &&rng, const Int n) const {
       auto [first, last] = iterators::iter_pair(rng);
       return detail::impl::drop_last_counted(

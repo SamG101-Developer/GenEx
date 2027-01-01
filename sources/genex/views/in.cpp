@@ -40,7 +40,7 @@ namespace genex::views::detail::impl {
   template <bool Negate, typename I2, typename S2, typename Proj2>
   struct membership_pred {
     I2 first2;
-    S2 last2;
+    GENEX_NO_UNIQUE_ADDRESS S2 last2;
     GENEX_NO_UNIQUE_ADDRESS Proj2 proj2;
 
     template <typename V>

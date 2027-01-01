@@ -19,6 +19,8 @@ namespace genex::views::detail::concepts {
     indirect_equivalence_relation<
       operations::eq, projected<I, Proj>, std::remove_cvref_t<Old> const*> and
     std::convertible_to<New, iter_value_t<I>> and
+    std::copy_constructible<Old> and
+    std::copy_constructible<New> and
     std::move_constructible<Proj>;
 
   template <typename Rng, typename Old, typename New, typename Proj>
@@ -34,7 +36,7 @@ namespace genex::views::detail::impl {
   struct replace_iterator :
     genex::detail::adaptor_ops<replace_iterator<I, S, Old, New, Proj>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Old old_value;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
@@ -65,7 +67,7 @@ namespace genex::views::detail::impl {
   requires concepts::replaceable_iters<I, S, Old, New, Proj>
   struct replace_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Old old_value;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;

@@ -31,7 +31,8 @@ namespace genex::views {
     requires detail::concepts::mappable_iters<I, S>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       I first, S last) const noexcept(
-      SAFE_CALL(decltype(transform), I, S, meta::identity)) {
+      SAFE_CALL(decltype(transform), I, S, meta::identity) and
+      SAFE_MOVE(I) and SAFE_MOVE(S)) {
       return transform(
         std::move(first), std::move(last),
         genex::detail::get_element_t<N, iter_reference_t<I>>{});

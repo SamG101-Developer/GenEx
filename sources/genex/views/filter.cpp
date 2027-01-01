@@ -12,13 +12,13 @@ import genex.meta;
 import std;
 
 namespace genex::views::detail::concepts {
-  template <typename I, typename S, typename Pred, typename Proj = meta::identity>
+  template <typename I, typename S, typename Pred, typename Proj>
   concept filterable_iters =
     genex::detail::predicate_iters<I, S, Pred, Proj> and
     std::move_constructible<Pred> and
     std::move_constructible<Proj>;
 
-  template <typename Rng, typename Pred, typename Proj = meta::identity>
+  template <typename Rng, typename Pred, typename Proj>
   concept filterable_range =
     non_dangling_range<Rng> and
     input_range<Rng> and
@@ -37,7 +37,7 @@ namespace genex::views::detail::impl {
   struct filter_iterator :
     genex::detail::iterator_ops<filter_iterator<I, S, Pred, Proj>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS meta::box<Pred> pred;
     GENEX_NO_UNIQUE_ADDRESS meta::box<Proj> proj;
 
@@ -87,7 +87,7 @@ namespace genex::views::detail::impl {
   requires concepts::filterable_iters<I, S, Pred, Proj>
   struct filter_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Pred pred;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 
@@ -125,7 +125,7 @@ namespace genex::views {
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       I first, S last, Pred pred, Proj proj = {}) const noexcept(
       SAFE_IMPL_CTOR(filter_view, I, S, Pred, Proj) and
-      SAFE_MOVE(Pred) and SAFE_MOVE(Proj)) {
+      SAFE_MOVE(I) and SAFE_MOVE(S) and SAFE_MOVE(Pred) and SAFE_MOVE(Proj)) {
       return detail::impl::filter_view(
         std::move(first), std::move(last), std::move(pred), std::move(proj));
     }

@@ -18,7 +18,7 @@ export namespace genex::detail {
   }
 
   template <typename Tuple, std::size_t... Is>
-  constexpr auto deref_tuple_impl(
+  GENEX_INLINE constexpr auto deref_tuple_impl(
     Tuple &t, std::index_sequence<Is...>) -> auto {
     return std::tuple<iter_reference_t<std::tuple_element_t<Is, Tuple>>...>{
       (*std::get<Is>(t))...

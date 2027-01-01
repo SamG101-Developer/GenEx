@@ -78,6 +78,20 @@ namespace genex::meta {
 
   export inline constexpr invoke_fn invoke{};
 
+  /// Where a box keeps its value. Only an empty one can share its address: the
+  /// box rebuilds its value in place, and that can write over all of it, along
+  /// with any other member that had been put in its padding.
+  template <typename T>
+  struct box_storage {
+    T value;
+  };
+
+  template <typename T>
+  requires std::is_empty_v<T>
+  struct box_storage<T> {
+    GENEX_NO_UNIQUE_ADDRESS T value;
+  };
+
   /// A minimal movable-box: wraps a value so it can be stored as a member while
   /// keeping the enclosing type assignable and default-constructible, even when
   /// "T" is neither. Two problems it solves for a capturing lambda (whose
@@ -112,14 +126,14 @@ namespace genex::meta {
       std::is_nothrow_move_constructible_v<T> and
       (std::is_nothrow_copy_constructible_v<T> or not std::copy_constructible<T>);
     using storage_t = std::conditional_t<store_direct, T, std::optional<T>>;
-    GENEX_NO_UNIQUE_ADDRESS storage_t m_value;
+    GENEX_NO_UNIQUE_ADDRESS box_storage<storage_t> m_storage;
 
   public:
     box() = default;
 
     GENEX_INLINE constexpr box(T value) noexcept(
       SAFE_MOVE(T)) :
-      m_value(std::move(value)) {
+      m_storage{std::move(value)} {
     }
 
     box(const box &) = default;
@@ -131,12 +145,12 @@ namespace genex::meta {
       requires std::copy_constructible<T> {
       if (this != std::addressof(that)) {
         if constexpr (store_direct) {
-          std::destroy_at(std::addressof(m_value));
-          std::construct_at(std::addressof(m_value), that.m_value);
+          std::destroy_at(std::addressof(m_storage.value));
+          std::construct_at(std::addressof(m_storage.value), that.m_storage.value);
         }
         else {
-          m_value.reset();
-          if (that.m_value) { m_value.emplace(*that.m_value); }
+          m_storage.value.reset();
+          if (that.m_storage.value) { m_storage.value.emplace(*that.m_storage.value); }
         }
       }
       return *this;
@@ -147,12 +161,12 @@ namespace genex::meta {
       std::move_constructible<T> {
       if (this != std::addressof(that)) {
         if constexpr (store_direct) {
-          std::destroy_at(std::addressof(m_value));
-          std::construct_at(std::addressof(m_value), std::move(that.m_value));
+          std::destroy_at(std::addressof(m_storage.value));
+          std::construct_at(std::addressof(m_storage.value), std::move(that.m_storage.value));
         }
         else {
-          m_value.reset();
-          if (that.m_value) { m_value.emplace(std::move(*that.m_value)); }
+          m_storage.value.reset();
+          if (that.m_storage.value) { m_storage.value.emplace(std::move(*that.m_storage.value)); }
         }
       }
       return *this;
@@ -161,14 +175,14 @@ namespace genex::meta {
     template <typename Self>
     [[nodiscard]] GENEX_INLINE constexpr auto operator*(
       this Self &&self) noexcept -> decltype(auto) {
-      return *std::forward<Self>(self).m_value;
+      return *std::forward<Self>(self).m_storage.value;
     }
 
     template <typename Self>
     requires store_direct
     [[nodiscard]] GENEX_INLINE constexpr auto operator*(
       this Self &&self) noexcept -> decltype(auto) {
-      return (std::forward<Self>(self).m_value);
+      return (std::forward<Self>(self).m_storage.value);
     }
   };
 }
@@ -314,7 +328,9 @@ namespace genex::meta {
   struct bind_back_fn {
     template <typename F, typename... BoundArgs>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      F &&f, BoundArgs &&... bound_args) const
+      F &&f, BoundArgs &&... bound_args) const noexcept(
+      SAFE_CTOR(std::decay_t<F>, F) and
+      (SAFE_CTOR(std::decay_t<BoundArgs>, BoundArgs) and ...))
       -> detail::bind_back_impl_fn<std::decay_t<F>, std::decay_t<BoundArgs>...> {
       return {{}, {std::forward<F>(f), std::forward<BoundArgs>(bound_args)...}};
     }
@@ -330,7 +346,8 @@ namespace genex::meta {
 
     template <typename... Args>
     GENEX_INLINE constexpr auto operator()(
-      Args &&... args) const -> bool {
+      Args &&... args) const noexcept(
+      SAFE_NOEX(not meta::invoke(func, std::forward<Args>(args)...))) -> bool {
       return not meta::invoke(func, std::forward<Args>(args)...);
     }
   };
@@ -338,7 +355,8 @@ namespace genex::meta {
   struct not_fn {
     template <typename F>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
-      F &&f) const -> not_impl_fn<std::decay_t<F>> {
+      F &&f) const noexcept(
+      SAFE_CTOR(std::decay_t<F>, F)) -> not_impl_fn<std::decay_t<F>> {
       return {std::forward<F>(f)};
     }
   };

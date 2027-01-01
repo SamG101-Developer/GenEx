@@ -31,7 +31,7 @@ namespace genex::views::detail::impl {
   struct cast_dynamic_iterator :
     genex::detail::iterator_ops<cast_dynamic_iterator<To, I, S>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     mutable To cached = nullptr;
 
     using value_type = To;
@@ -87,7 +87,7 @@ namespace genex::views::detail::impl {
   requires concepts::dynamic_castable_iters<To, I, S>
   struct cast_dynamic_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr cast_dynamic_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :

@@ -30,7 +30,7 @@ namespace genex::views::detail::impl {
   struct move_reverse_iterator :
     genex::detail::iterator_ops<move_reverse_iterator<I, S>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     using value_type = iter_value_t<I>;
     using difference_type = iter_difference_t<I>;
@@ -70,7 +70,7 @@ namespace genex::views::detail::impl {
   requires concepts::move_reversible_iters<I, S>
   struct move_reverse_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr move_reverse_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :

@@ -43,7 +43,7 @@ namespace genex::views {
     template <typename I, typename S, typename Int>
     requires detail::concepts::takeable_last_iters<I, S, Int>
       and std::bidirectional_iterator<I> and std::same_as<I, S>
-    [[nodiscard]] constexpr auto operator()(
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       I first, S last, const Int n) const {
       auto start = iterators::prev(
         last, static_cast<iter_difference_t<I>>(n), std::move(first));
@@ -83,7 +83,7 @@ namespace genex::views {
     requires detail::concepts::takeable_last_range<Rng, Int>
       and std::bidirectional_iterator<iterator_t<Rng>>
       and std::same_as<iterator_t<Rng>, sentinel_t<Rng>>
-    [[nodiscard]] constexpr auto operator()(
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Rng &&rng, const Int n) const {
       auto [first, last] = iterators::iter_pair(rng);
       auto start = iterators::prev(

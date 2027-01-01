@@ -28,7 +28,7 @@ namespace genex::views::detail::impl {
   requires concepts::droppable_while_iters<I, S, Pred, Proj>
   struct drop_while_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Pred pred;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 
@@ -52,7 +52,7 @@ namespace genex::views::detail::impl {
       return st;
     }
 
-    [[nodiscard]] constexpr auto size() const
+    [[nodiscard]] GENEX_INLINE constexpr auto size() const
       requires std::sized_sentinel_for<S, I> {
       return st - begin();
     }

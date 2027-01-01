@@ -276,7 +276,12 @@ GENEX_BENCH_ALGO(FoldRight_List, lst, ranges::fold_right(data, 0, plus), genex::
 GENEX_BENCH_ALGO(MaxElement, vec, *ranges::max_element(data), genex::max_element(data));
 GENEX_BENCH_ALGO(MinElement, vec, *ranges::min_element(data), genex::min_element(data));
 GENEX_BENCH_ALGO(MaxElement_List, lst, *ranges::max_element(data), genex::max_element(data));
-GENEX_BENCH_ALGO(MaxElement_Proj, points, ranges::max_element(data, {}, &Point::x)->x, genex::max_element(data, {}, &Point::x).x);
+
+// This keeps where the element is, as GCC leaves finding that out of one side or the other if only the value is used.
+GENEX_BENCH_ALGO(
+  MaxElement_Proj, points,
+  &*ranges::max_element(data, {}, &Point::x),
+  &genex::max_element(data, {}, &Point::x));
 
 // genex::sorted returns a sorted copy, so these are the same thing with range-v3: copy, then sort.
 GENEX_BENCH_ALGO_UNSEEN(

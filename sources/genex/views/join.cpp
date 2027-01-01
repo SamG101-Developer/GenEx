@@ -50,10 +50,10 @@ namespace genex::views::detail::impl {
   requires concepts::joinable_iters<I, S>
   struct join_iterator : genex::detail::iterator_ops<join_iterator<I, S>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS genex::detail::inner_range_holder<I> holder;
     iterator_t<genex::detail::inner_range_t<I>> inner_it;
-    sentinel_t<genex::detail::inner_range_t<I>> inner_st;
+    GENEX_NO_UNIQUE_ADDRESS sentinel_t<genex::detail::inner_range_t<I>> inner_st;
 
     using value_type = range_value_t<genex::detail::inner_range_t<I>>;
     using reference = range_reference_t<genex::detail::inner_range_t<I>>;
@@ -116,7 +116,7 @@ namespace genex::views::detail::impl {
   requires concepts::joinable_iters<I, S>
   struct join_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr join_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :
