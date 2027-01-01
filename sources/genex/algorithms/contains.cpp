@@ -7,16 +7,12 @@ import genex.concepts;
 import genex.detail.algorithm_concepts;
 import genex.iterators.iter_pair;
 import genex.meta;
-import genex.operations.cmp;
 import std;
 
 namespace genex::algorithms::detail::concepts {
   template <typename I, typename S, typename E, typename Proj>
   concept containable_iters =
-    std::input_iterator<I> and
-    std::sentinel_for<S, I> and
-    algorithms::detail::concepts::findable_iters<I, S, E, Proj> and
-    indirectly_comparable<I, const std::remove_cvref_t<E>*, operations::eq, Proj, meta::identity>;
+    findable_iters<I, S, E, Proj>;
 
   template <typename Rng, typename E, typename Proj>
   concept containable_range =

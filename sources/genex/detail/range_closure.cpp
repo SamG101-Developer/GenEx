@@ -31,7 +31,7 @@ export namespace genex::detail {
   /// hold as is, and any other rvalue is moved into a closure the pipe will
   /// keep alive.
   template <typename Fn, typename Rng, typename... Args>
-  GENEX_INLINE constexpr auto bind_range_back(
+  [[nodiscard]] GENEX_INLINE constexpr auto bind_range_back(
     Fn fn, Rng &&rng, Args &&... args) {
     auto closure = meta::bind_back(
       std::move(fn), std::forward<Rng>(rng), std::forward<Args>(args)...);
@@ -40,7 +40,7 @@ export namespace genex::detail {
 
   template <typename Fn, typename Rng, typename... Args>
   requires non_dangling_range<Rng>
-  GENEX_INLINE constexpr auto bind_range_back(
+  [[nodiscard]] GENEX_INLINE constexpr auto bind_range_back(
     Fn fn, Rng &&rng, Args &&... args) {
     return meta::bind_back(
       std::move(fn), std::forward<Rng>(rng), std::forward<Args>(args)...);
@@ -48,7 +48,7 @@ export namespace genex::detail {
 
   template <typename Fn, typename Rng, typename... Args>
   requires referable_range<Rng>
-  GENEX_INLINE constexpr auto bind_range_back(
+  [[nodiscard]] GENEX_INLINE constexpr auto bind_range_back(
     Fn fn, Rng &&rng, Args &&... args) {
     return meta::bind_back(
       std::move(fn),

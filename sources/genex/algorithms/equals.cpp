@@ -30,7 +30,7 @@ namespace genex::algorithms::detail::concepts {
 
   template <
     typename Rng1, typename Rng2, typename Comp, typename Proj1, typename Proj2>
-  concept equatable_ranges =
+  concept equatable_range =
     input_range<Rng1> and
     input_range<Rng2> and
     equatable_iters<
@@ -84,7 +84,7 @@ namespace genex {
     template <
       typename Rng1, typename Rng2, typename Comp = operations::eq,
       typename Proj1 = meta::identity, typename Proj2 = meta::identity>
-    requires algorithms::detail::concepts::equatable_ranges<
+    requires algorithms::detail::concepts::equatable_range<
       Rng1, Rng2, Comp, Proj1, Proj2>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       Rng1 &&rng1, Rng2 &&rng2, Comp comp = {}, Proj1 proj1 = {},

@@ -34,7 +34,7 @@ namespace genex::views::detail::impl {
   struct duplicate_iterator :
     genex::detail::iterator_ops<duplicate_iterator<I, S, Comp, Proj>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Comp comp;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 
@@ -124,7 +124,7 @@ namespace genex::views::detail::impl {
   requires concepts::duplicate_checkable_iters<I, S, Comp, Proj>
   struct duplicate_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Comp comp;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 

@@ -14,8 +14,7 @@ namespace genex::views::detail::concepts {
   concept addressable_iters =
     std::input_iterator<I> and
     std::sentinel_for<S, I> and
-    std::indirectly_readable<I> and
-    requires(I it) { { std::addressof(*it) }; };
+    requires(I it) { std::addressof(*it); };
 
   template <typename Rng>
   concept addressable_range =
@@ -42,8 +41,7 @@ namespace genex::views::detail::impl {
     GENEX_INLINE constexpr address_of_iterator() = default;
 
     GENEX_INLINE constexpr explicit address_of_iterator(
-      I first) noexcept(
-      SAFE_MOVE(I)) :
+      I first) :
       it(std::move(first)) {
     }
 
@@ -56,7 +54,7 @@ namespace genex::views::detail::impl {
   requires concepts::addressable_iters<I, S>
   struct address_of_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr address_of_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :
@@ -80,7 +78,6 @@ namespace genex::views::detail::impl {
 
 namespace genex::views {
   struct address_of_fn : pipe_closure {
-
     template <typename I, typename S>
     requires detail::concepts::addressable_iters<I, S>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(

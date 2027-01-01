@@ -18,7 +18,8 @@ namespace genex::views::detail::concepts {
     std::forward_iterator<I> and
     std::sentinel_for<S, I> and
     input_range<genex::detail::inner_range_t<I>> and
-    std::convertible_to<New, range_value_t<genex::detail::inner_range_t<I>>>;
+    std::convertible_to<New, range_value_t<genex::detail::inner_range_t<I>>> and
+    std::copy_constructible<New>;
 
   template <typename Rng, typename New>
   concept joinable_with_range =
@@ -35,12 +36,12 @@ namespace genex::views::detail::impl {
   struct join_with_iterator :
     genex::detail::iterator_ops<join_with_iterator<I, S, New>> {
     I it;
-    S st;
-    New new_value;
+    GENEX_NO_UNIQUE_ADDRESS S st;
+    GENEX_NO_UNIQUE_ADDRESS New new_value;
     bool use_new = false;
     GENEX_NO_UNIQUE_ADDRESS genex::detail::inner_range_holder<I> holder;
     iterator_t<genex::detail::inner_range_t<I>> inner_it;
-    sentinel_t<genex::detail::inner_range_t<I>> inner_st;
+    GENEX_NO_UNIQUE_ADDRESS sentinel_t<genex::detail::inner_range_t<I>> inner_st;
 
     using value_type = range_value_t<genex::detail::inner_range_t<I>>;
     using reference = std::common_reference_t<
@@ -120,8 +121,8 @@ namespace genex::views::detail::impl {
   requires concepts::joinable_with_iters<I, S, New>
   struct join_with_view : view_base {
     I it;
-    S st;
-    New new_value;
+    GENEX_NO_UNIQUE_ADDRESS S st;
+    GENEX_NO_UNIQUE_ADDRESS New new_value;
 
     GENEX_INLINE constexpr join_with_view(
       I first, S last, New new_val) noexcept(

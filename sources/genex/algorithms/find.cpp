@@ -14,7 +14,6 @@ import genex.detail.algorithm_concepts;
 import genex.detail.libc_scan;
 import genex.iterators.iter_pair;
 import genex.meta;
-import genex.operations.cmp;
 import std;
 
 namespace genex::algorithms::detail::concepts {

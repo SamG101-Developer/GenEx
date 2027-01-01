@@ -22,6 +22,12 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     input_range<Rng> and
     takeable_while_iters<iterator_t<Rng>, sentinel_t<Rng>, Pred, Proj>;
+
+  template <typename I, typename S, typename Out>
+  concept take_while_appendable_iters =
+    std::sentinel_for<S, I> and
+    std::derived_from<iter_category_t<I>, std::forward_iterator_tag> and
+    requires(Out &out, I i) { out.insert(out.end(), i, i); };
 }
 
 namespace genex::views::detail::impl {
@@ -32,7 +38,7 @@ namespace genex::views::detail::impl {
   struct take_while_iterator :
     genex::detail::iterator_ops<take_while_iterator<I, S, Pred, Proj>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS mutable meta::box<Pred> pred;
     GENEX_NO_UNIQUE_ADDRESS mutable meta::box<Proj> proj;
 
@@ -80,7 +86,7 @@ namespace genex::views::detail::impl {
   requires concepts::takeable_while_iters<I, S, Pred, Proj>
   struct take_while_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Pred pred;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 
@@ -102,8 +108,7 @@ namespace genex::views::detail::impl {
     /// Finding where to stop first means the rest can be copied in one go, with
     /// each element only being tested once.
     template <typename Out>
-    requires std::derived_from<iter_category_t<I>, std::forward_iterator_tag>
-      and requires(Out &out, I i) { out.insert(out.end(), i, i); }
+    requires concepts::take_while_appendable_iters<I, S, Out>
     constexpr auto append_to(Out &out) const -> void {
       auto stop = it;
       auto keep_taking = pred;

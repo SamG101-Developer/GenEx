@@ -20,7 +20,7 @@ namespace genex::actions {
   struct filter_fn : pipe_closure {
     template <typename Rng, typename Pred, typename Proj = meta::identity>
     requires detail::concepts::filterable_range<Rng, Pred, Proj>
-    constexpr auto operator()(
+    GENEX_INLINE constexpr auto operator()(
       Rng &&rng, Pred pred, Proj proj = {}) const -> Rng {
       detail::keep_if(rng, [&]<typename T>(T &&elem) -> bool {
         return meta::invoke(pred, meta::invoke(proj, std::forward<T>(elem)));

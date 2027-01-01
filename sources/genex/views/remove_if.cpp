@@ -13,13 +13,13 @@ import std;
 
 namespace genex::views::detail::concepts {
   template <
-    typename I, typename S, typename Pred, typename Proj = meta::identity>
+    typename I, typename S, typename Pred, typename Proj>
   concept removable_if_iters =
     genex::detail::predicate_iters<I, S, Pred, Proj> and
     std::move_constructible<Pred> and
     std::move_constructible<Proj>;
 
-  template <typename Rng, typename Pred, typename Proj = meta::identity>
+  template <typename Rng, typename Pred, typename Proj>
   concept removable_if_range =
     non_dangling_range<Rng> and
     input_range<Rng> and
@@ -37,7 +37,7 @@ namespace genex::views::detail::impl {
   requires concepts::removable_if_iters<I, S, Pred, Proj>
   struct remove_if_iterator : genex::detail::iterator_ops<remove_if_iterator<I, S, Pred, Proj>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS meta::box<Pred> pred;
     GENEX_NO_UNIQUE_ADDRESS meta::box<Proj> proj;
 
@@ -87,7 +87,7 @@ namespace genex::views::detail::impl {
   requires concepts::removable_if_iters<I, S, Pred, Proj>
   struct remove_if_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Pred pred;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 

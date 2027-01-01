@@ -29,7 +29,7 @@ namespace genex::views::detail::impl {
   struct reverse_iterator :
     genex::detail::iterator_ops<reverse_iterator<I, S>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     using value_type = iter_value_t<I>;
     using reference = iter_reference_t<I>;
@@ -82,7 +82,7 @@ namespace genex::views::detail::impl {
   requires concepts::reversible_iters<I, S>
   struct reverse_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr reverse_view(I first, S last) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :

@@ -18,6 +18,7 @@ namespace genex::views::detail::concepts {
     std::sentinel_for<S, I> and
     indirect_equivalence_relation<
       operations::eq, projected<I, Proj>, std::remove_cvref_t<E> const*> and
+    std::copy_constructible<E> and
     std::move_constructible<Proj>;
 
   template <typename Rng, typename E, typename Proj>
@@ -39,7 +40,7 @@ namespace genex::views::detail::impl {
   struct remove_iterator :
     genex::detail::iterator_ops<remove_iterator<I, S, E, Proj>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS E value;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 
@@ -88,7 +89,7 @@ namespace genex::views::detail::impl {
   requires concepts::removable_iters<I, S, E, Proj>
   struct remove_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS E value;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 

@@ -12,7 +12,7 @@ namespace genex::algorithms::detail::concepts {
   concept for_eachable_iters =
     std::input_iterator<I> and
     std::sentinel_for<S, I> and
-    std::invocable<F, iter_reference_t<I>>;
+    std::invocable<F&, iter_reference_t<I>>;
 
   template <typename Rng, typename F>
   concept for_eachable_range =

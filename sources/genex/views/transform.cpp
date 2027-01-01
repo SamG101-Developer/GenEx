@@ -11,7 +11,7 @@ import genex.meta;
 import std;
 
 namespace genex::views::detail::concepts {
-  template <typename I, typename S, typename F, typename Proj = meta::identity>
+  template <typename I, typename S, typename F, typename Proj>
   concept transformable_iters =
     std::input_iterator<I> and
     std::sentinel_for<S, I> and
@@ -20,7 +20,7 @@ namespace genex::views::detail::concepts {
     std::move_constructible<F> and
     std::move_constructible<Proj>;
 
-  template <typename Rng, typename F, typename Proj = meta::identity>
+  template <typename Rng, typename F, typename Proj>
   concept transformable_range =
     non_dangling_range<Rng> and
     input_range<Rng> and
@@ -30,7 +30,7 @@ namespace genex::views::detail::concepts {
 namespace genex::views::detail::impl {
   template <typename S>
   struct transform_sentinel {
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
   };
 
   template <typename I, typename S, typename F, typename Proj>
@@ -82,7 +82,7 @@ namespace genex::views::detail::impl {
   requires concepts::transformable_iters<I, S, F, Proj>
   struct transform_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS F f;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
 

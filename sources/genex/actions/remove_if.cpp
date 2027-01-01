@@ -12,6 +12,7 @@ namespace genex::actions::detail::concepts {
   template <typename Rng, typename Pred, typename Proj>
   concept removable_if_range =
     forward_range<Rng> and
+    has_member_erase<Rng> and
     permutable<iterator_t<Rng>> and
     indirect_unary_predicate<Pred, projected<iterator_t<Rng>, Proj>>;
 }
@@ -20,7 +21,7 @@ namespace genex::actions {
   struct remove_if_fn : pipe_closure {
     template <typename Rng, typename Pred, typename Proj = meta::identity>
     requires detail::concepts::removable_if_range<Rng, Pred, Proj>
-    constexpr auto operator()(
+    GENEX_INLINE constexpr auto operator()(
       Rng &&rng, Pred pred, Proj proj = {}) const -> Rng {
       detail::keep_if(rng, [&]<typename T>(T &&e) -> bool {
         return not meta::invoke(pred, meta::invoke(proj, std::forward<T>(e)));

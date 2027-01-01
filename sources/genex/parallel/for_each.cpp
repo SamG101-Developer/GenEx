@@ -119,7 +119,7 @@ namespace genex::parallel::detail::impl {
 }
 
 namespace genex::parallel {
-  struct for_each_fn {
+  struct for_each_fn : pipe_closure {
     template <typename I, typename S, typename F>
     requires detail::concepts::par_for_eachable_iters<I, S, F>
     GENEX_INLINE auto operator()(

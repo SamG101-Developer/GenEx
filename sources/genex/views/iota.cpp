@@ -8,9 +8,15 @@ import genex.detail.iterator_ops;
 import genex.iterators.distance;
 import std;
 
+namespace genex::views::detail::concepts {
+  template <typename Int>
+  concept iotable_value =
+    std::weakly_incrementable<Int>;
+}
+
 namespace genex::views::detail::impl {
   template <typename Int>
-  requires std::weakly_incrementable<Int>
+  requires concepts::iotable_value<Int>
   struct iota_iterator : genex::detail::iterator_ops<iota_iterator<Int>> {
     Int lo;
     Int hi;
@@ -72,7 +78,7 @@ namespace genex::views::detail::impl {
   };
 
   template <typename Int>
-  requires std::weakly_incrementable<Int>
+  requires concepts::iotable_value<Int>
   struct iota_view : view_base {
     Int lo;
     Int hi;
@@ -115,7 +121,7 @@ namespace genex::views::detail::impl {
 namespace genex::views {
   struct iota_fn : pipe_closure {
     template <typename Int>
-    requires std::weakly_incrementable<Int>
+    requires detail::concepts::iotable_value<Int>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       const Int lo, const Int hi, const Int step = 1) const noexcept(
       SAFE_CTOR(detail::impl::iota_view<Int>, Int, Int, Int) and
@@ -124,7 +130,7 @@ namespace genex::views {
     }
 
     template <typename Int>
-    requires std::weakly_incrementable<Int>
+    requires detail::concepts::iotable_value<Int>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(
       const Int hi) const noexcept(
       SAFE_CTOR(detail::impl::iota_view<Int>, Int, Int, Int) and
@@ -134,7 +140,7 @@ namespace genex::views {
     }
 
     template <typename Int>
-    requires std::weakly_incrementable<Int>
+    requires detail::concepts::iotable_value<Int>
       and std::numeric_limits<Int>::is_specialized
     [[nodiscard]] GENEX_INLINE constexpr auto operator()() const noexcept(
       SAFE_CTOR(detail::impl::iota_view<Int>, Int, Int, Int) and

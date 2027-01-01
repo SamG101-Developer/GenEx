@@ -1,6 +1,3 @@
-module;
-#include <genex/detail/macros.hpp>
-
 export module genex.detail.stable_sort_impl;
 import genex.algorithms.rotate;
 import genex.concepts;

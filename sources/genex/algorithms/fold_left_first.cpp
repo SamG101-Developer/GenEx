@@ -13,9 +13,9 @@ namespace genex::algorithms::detail::concepts {
     std::forward_iterator<I> and
     std::sentinel_for<S, I> and
     std::movable<iter_value_t<I>> and
-    std::invocable<F, iter_value_t<I>, iter_reference_t<I>> and
+    std::invocable<F&, iter_value_t<I>, iter_reference_t<I>> and
     std::convertible_to<
-      std::invoke_result_t<F, iter_value_t<I>, iter_reference_t<I>>,
+      std::invoke_result_t<F&, iter_value_t<I>, iter_reference_t<I>>,
       iter_value_t<I>>;
 
   template <typename Rng, typename F>

@@ -67,7 +67,7 @@ namespace genex::detail::wyhash {
     std::has_unique_object_representations_v<T>;
 
   template <splittable T>
-  GENEX_INLINE constexpr auto as_unsigned(const T x) noexcept {
+  [[nodiscard]] GENEX_INLINE constexpr auto as_unsigned(const T x) noexcept {
     if constexpr (std::is_enum_v<T>) { return as_unsigned(std::to_underlying(x)); }
     else if constexpr (std::same_as<T, bool>) { return static_cast<unsigned char>(x); }
     else { return static_cast<std::make_unsigned_t<T>>(x); }
@@ -78,7 +78,7 @@ namespace genex::detail::wyhash {
   /// element into the bytes it would have in memory, so that both give the
   /// same hash.
   template <std::size_t N, splittable T>
-  GENEX_INLINE constexpr auto read(
+  [[nodiscard]] GENEX_INLINE constexpr auto read(
     const T *p, const std::size_t i) noexcept -> std::uint64_t {
     if consteval {
       auto r = std::uint64_t{};
@@ -105,7 +105,7 @@ namespace genex::detail::wyhash {
   /// Reads 1 to 3 bytes, by reading the first, middle and last. These overlap
   /// for fewer than 3, which is fine as the length is mixed in separately.
   template <splittable T>
-  GENEX_INLINE constexpr auto read_small(
+  [[nodiscard]] GENEX_INLINE constexpr auto read_small(
     const T *p, const std::size_t k) noexcept -> std::uint64_t {
     return (read<1>(p, 0) << 16) | (read<1>(p, k >> 1) << 8) | read<1>(p, k - 1);
   }

@@ -1,6 +1,3 @@
-module;
-#include <genex/detail/macros.hpp>
-
 export module genex.detail.before_end;
 import genex.concepts;
 import genex.detail.sized_slice;

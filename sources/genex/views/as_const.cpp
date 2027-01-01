@@ -26,7 +26,7 @@ namespace genex::views::detail::concepts {
 namespace genex::views::detail::impl {
   template <typename S>
   struct as_const_sentinel {
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
   };
 
   template <typename I, typename S>
@@ -64,7 +64,7 @@ namespace genex::views::detail::impl {
   requires concepts::constable_iters<I, S>
   struct as_const_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr as_const_view(
       I first, S last) noexcept(

@@ -41,7 +41,7 @@ namespace genex::views::detail::impl {
   struct slide_iterator : genex::detail::iterator_ops<slide_iterator<I, S, Int>> {
     I it;
     I back;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     using value_type = genex::subrange<I>;
     using reference = genex::subrange<I>;
@@ -108,7 +108,7 @@ namespace genex::views::detail::impl {
   requires concepts::slideable_iters<I, S, Int>
   struct slide_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     Int window;
 
     GENEX_INLINE constexpr slide_view(I first, S last, Int window) noexcept(

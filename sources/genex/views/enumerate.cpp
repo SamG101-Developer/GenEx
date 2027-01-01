@@ -25,7 +25,7 @@ namespace genex::views::detail::concepts {
 namespace genex::views::detail::impl {
   template <typename S>
   struct enumerate_sentinel {
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
   };
 
   template <typename I, typename S>
@@ -82,7 +82,7 @@ namespace genex::views::detail::impl {
   requires concepts::enumerable_iters<I, S>
   struct enumerate_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
 
     GENEX_INLINE constexpr enumerate_view(I it, S st) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :

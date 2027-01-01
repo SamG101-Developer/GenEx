@@ -14,6 +14,7 @@ namespace genex::actions::detail::concepts {
   template <typename Rng, typename Int>
   concept droppable_range =
     forward_range<Rng> and
+    has_member_erase<Rng> and
     std::integral<Int>;
 }
 

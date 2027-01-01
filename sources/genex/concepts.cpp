@@ -1,3 +1,6 @@
+module;
+#include <genex/detail/macros.hpp>
+
 export module genex.concepts;
 import std;
 
@@ -232,7 +235,7 @@ export namespace genex {
   /// it is.
   struct unreachable_sentinel {
     template <std::input_or_output_iterator I>
-    constexpr friend auto operator==(
+    GENEX_INLINE friend constexpr auto operator==(
       const I &, unreachable_sentinel) noexcept -> bool {
       return false;
     }

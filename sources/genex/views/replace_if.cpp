@@ -16,6 +16,7 @@ namespace genex::views::detail::concepts {
   concept replaceable_if_iters =
     genex::detail::predicate_iters<I, S, Pred, Proj> and
     std::convertible_to<New, iter_value_t<I>> and
+    std::copy_constructible<New> and
     std::move_constructible<Pred> and
     std::move_constructible<Proj>;
 
@@ -32,7 +33,7 @@ namespace genex::views::detail::impl {
   struct replace_iterator :
     genex::detail::adaptor_ops<replace_iterator<I, S, Pred, New, Proj>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Pred pred;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;
@@ -62,7 +63,7 @@ namespace genex::views::detail::impl {
   requires concepts::replaceable_if_iters<I, S, Pred, New, Proj>
   struct replace_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS Pred pred;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
     GENEX_NO_UNIQUE_ADDRESS Proj proj;

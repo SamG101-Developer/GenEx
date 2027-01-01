@@ -41,7 +41,7 @@ namespace genex::views::detail::impl {
   requires concepts::chunkable_iters<I, S, Int>
   struct chunk_iterator : genex::detail::iterator_ops<chunk_iterator<I, S, Int>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     Int chunk_size;
 
     using value_type = genex::subrange<I>;
@@ -146,7 +146,7 @@ namespace genex::views::detail::impl {
   requires concepts::chunkable_iters<I, S, Int>
   struct chunk_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     Int chunk_size;
 
     GENEX_INLINE constexpr chunk_view(

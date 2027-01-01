@@ -104,6 +104,7 @@ export import genex.strings.cases;
 // Views
 export import genex.views.address_of;
 export import genex.views.as_const;
+export import genex.views.cartesian_product;
 export import genex.views.cast_dynamic;
 export import genex.views.cast_static;
 export import genex.views.chunk;
@@ -118,6 +119,8 @@ export import genex.views.duplicates;
 export import genex.views.empty;
 export import genex.views.enumerate;
 export import genex.views.filter;
+export import genex.views.filter_map;
+export import genex.views.flat_map;
 export import genex.views.generate;
 export import genex.views.in;
 export import genex.views.indirect;

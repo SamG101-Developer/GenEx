@@ -2,7 +2,6 @@ module;
 #include <genex/detail/macros.hpp>
 
 export module genex.algorithms.contains_if;
-import genex.algorithms.find_if;
 import genex.concepts;
 import genex.detail.algorithm_concepts;
 import genex.iterators.iter_pair;
@@ -12,10 +11,7 @@ import std;
 namespace genex::algorithms::detail::concepts {
   template <typename I, typename S, typename Pred, typename Proj>
   concept containable_if_iters =
-    std::input_iterator<I> and
-    std::sentinel_for<S, I> and
-    algorithms::detail::concepts::findable_if_iters<I, S, Pred, Proj> and
-    indirect_unary_predicate<Pred, projected<I, Proj>>;
+    findable_if_iters<I, S, Pred, Proj>;
 
   template <typename Rng, typename Pred, typename Proj>
   concept containable_if_range =
@@ -26,7 +22,7 @@ namespace genex::algorithms::detail::concepts {
 namespace genex::algorithms::detail::impl {
   template <typename I, typename S, typename Pred, typename Proj>
   requires concepts::containable_if_iters<I, S, Pred, Proj>
-  GENEX_INLINE constexpr auto do_contains_if(
+  constexpr auto do_contains_if(
     I first, S last, Pred pred, Proj proj) -> bool {
     for (; first != last; ++first) {
       if (meta::invoke(pred, meta::invoke(proj, *first))) { return true; }

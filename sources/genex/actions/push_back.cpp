@@ -12,7 +12,7 @@ import std;
 namespace genex::actions::detail::concepts {
   template <typename Rng, typename E>
   concept back_insertable_range =
-    range<Rng> and
+    input_range<Rng> and
     std::constructible_from<range_value_t<Rng>, E&&>;
 
   template <typename Rng, typename E>

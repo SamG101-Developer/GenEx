@@ -11,7 +11,7 @@ import genex.iterators.prev;
 namespace genex::actions::detail::concepts {
   template <typename Rng>
   concept back_poppable_range =
-    range<Rng>;
+    input_range<Rng>;
 
   template <typename Rng>
   concept back_poppable_select_pop_back =

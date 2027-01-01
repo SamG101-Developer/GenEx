@@ -17,14 +17,18 @@ namespace genex::views::detail::concepts {
     std::sentinel_for<S, I> and
     std::constructible_from<New, iter_value_t<I>> and
     std::common_with<iter_value_t<I>, New> and
-    std::copy_constructible<New> and
-    std::copy_constructible<I>;
+    std::copy_constructible<New>;
 
   template <typename Rng, typename New>
   concept interspersable_range =
     non_dangling_range<Rng> and
     forward_range<Rng> and
     interspersable_iters<iterator_t<Rng>, sentinel_t<Rng>, New>;
+
+  template <typename I, typename S, typename Out>
+  concept intersperse_appendable_iters =
+    overwritable_with<Out, iter_reference_t<I>> and
+    requires(I it, S st) { iterators::distance(it, st); };
 }
 
 namespace genex::views::detail::impl {
@@ -35,7 +39,7 @@ namespace genex::views::detail::impl {
   struct intersperse_iterator :
     genex::detail::iterator_ops<intersperse_iterator<I, S, New>> {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
     bool yield_new = false;
 
@@ -104,7 +108,7 @@ namespace genex::views::detail::impl {
   requires concepts::interspersable_iters<I, S, New>
   struct intersperse_view : view_base {
     I it;
-    S st;
+    GENEX_NO_UNIQUE_ADDRESS S st;
     GENEX_NO_UNIQUE_ADDRESS New new_value;
 
     GENEX_INLINE constexpr intersperse_view(
@@ -122,8 +126,8 @@ namespace genex::views::detail::impl {
       return intersperse_sentinel();
     }
 
-    template <overwritable_with<iter_reference_t<I>> Out>
-    requires requires { iterators::distance(it, st); }
+    template <typename Out>
+    requires concepts::intersperse_appendable_iters<I, S, Out>
     constexpr auto append_to(Out &out) const -> void {
       const auto count = static_cast<std::size_t>(iterators::distance(it, st));
       if (count == 0) { return; }

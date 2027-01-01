@@ -14,8 +14,7 @@ namespace genex::views::detail::concepts {
   concept indirectable_iters =
     std::input_iterator<I> and
     std::sentinel_for<S, I> and
-    std::indirectly_readable<I> and
-    requires(I it) { { **it }; };
+    requires(I it) { **it; };
 
   template <typename Rng>
   concept indirectable_range =
