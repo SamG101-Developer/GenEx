@@ -107,6 +107,12 @@ namespace genex {
   export template <typename Rng>
   requires non_dangling_range<Rng>
   subrange(Rng &&) -> subrange<iterator_t<Rng>, sentinel_t<Rng>>;
+
+  /// What an algorithm that finds part of a range returns: where it is, or
+  /// nothing usable if the range is an rvalue that's about to be destroyed.
+  export template <typename Rng>
+  using borrowed_subrange_t = std::conditional_t<
+    non_dangling_range<Rng>, subrange<iterator_t<Rng>>, dangling>;
 }
 
 template <typename I, typename S>

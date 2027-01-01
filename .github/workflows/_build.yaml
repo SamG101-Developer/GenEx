@@ -9,9 +9,10 @@
 # from the runner image. Clang on Linux uses GCC's libstdc++.
 #
 # Both configs run because GENEX_ASSERT only exists in Debug. The
-# lanes with "flags" are Release only, as spp's are. Each Release
-# lane also installs GenEx and builds .github/consumer against it,
-# which is how spp gets it.
+# lanes with "flags" run in one config each: Release for those that
+# spp has, and Debug for GenEx's own. Each Release lane also
+# installs GenEx and builds .github/consumer against it, which is
+# how spp gets it.
 #
 # A target with "required: false" may fail without failing the
 # build, so a new port's progress shows before it can block a merge.
@@ -81,6 +82,29 @@ jobs:
               compiler: clang
               required: true
               flags: -fprofile-instr-generate -fcoverage-mapping
+          # These are only GenEx's. Optimising can remove a bad read
+          # before the sanitizers see it, and Release has no
+          # GENEX_ASSERT, so they run again without either problem.
+          - config: Debug
+            platform:
+              target: x86_64-linux-gcc-sanitizers
+              os: ubuntu-26.04
+              compiler: gcc
+              required: true
+              flags: >-
+                -fsanitize=address,undefined,leak -fno-sanitize-recover=undefined
+                -fno-omit-frame-pointer -fno-optimize-sibling-calls -D_GLIBCXX_ASSERTIONS
+          # For genex.parallel, as nothing else looks for races. It
+          # can't be combined with the address sanitizer. Todo: require
+          # it once it's known to be reliable on the runners, as it
+          # can't see inside libstdc++, which isn't built with it.
+          - config: Debug
+            platform:
+              target: x86_64-linux-gcc-thread-sanitizer
+              os: ubuntu-26.04
+              compiler: gcc
+              required: false
+              flags: -fsanitize=thread -fno-omit-frame-pointer
 
     # Windows otherwise defaults "run" to PowerShell.
     defaults:

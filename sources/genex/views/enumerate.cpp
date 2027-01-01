@@ -45,8 +45,8 @@ namespace genex::views::detail::impl {
 
     GENEX_INLINE constexpr enumerate_iterator() = default;
 
-    GENEX_INLINE explicit constexpr enumerate_iterator(I it) :
-      it(std::move(it)) {
+    GENEX_INLINE explicit constexpr enumerate_iterator(I it, const std::size_t index = 0uz) :
+      it(std::move(it)), index(index) {
     }
 
     GENEX_INLINE constexpr auto next() -> void {
@@ -97,9 +97,11 @@ namespace genex::views::detail::impl {
       return enumerate_sentinel<S>{st};
     }
 
+    /// Going backwards from here counts down, so this has to know how many
+    /// elements there are. Where that would take a loop, there's only a sentinel.
     [[nodiscard]] GENEX_INLINE constexpr auto end() const
-      requires std::same_as<I, S> {
-      return enumerate_iterator<I, S>{st};
+      requires std::same_as<I, S> and std::sized_sentinel_for<S, I> {
+      return enumerate_iterator<I, S>{st, static_cast<std::size_t>(st - it)};
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const

@@ -44,15 +44,18 @@ namespace genex::views::detail::impl {
     GENEX_NO_UNIQUE_ADDRESS sentinel_t<genex::detail::inner_range_t<I>> inner_st;
 
     using value_type = range_value_t<genex::detail::inner_range_t<I>>;
-    using reference = std::common_reference_t<
-      range_reference_t<genex::detail::inner_range_t<I>>, const New&>;
+    // The separator is held here, so a reference to it would dangle as soon as
+    // a temporary iterator was dereferenced: this always returns by value.
+    using reference = std::remove_cvref_t<std::common_reference_t<
+      range_reference_t<genex::detail::inner_range_t<I>>, const New&>>;
     using difference_type = iter_difference_t<I>;
-    using iterator_category = std::conditional_t<
+    using iterator_concept = std::conditional_t<
       not genex::detail::inner_range_holder<I>::owns and
         std::forward_iterator<iterator_t<genex::detail::inner_range_t<I>>>,
       std::forward_iterator_tag,
       std::input_iterator_tag>;
-    using iterator_concept = iterator_category;
+    using iterator_category = legacy_iter_category_t<
+      reference, iterator_concept>;
 
     GENEX_INLINE constexpr join_with_iterator() = default;
 
@@ -75,12 +78,11 @@ namespace genex::views::detail::impl {
       }
     }
 
-    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
+    GENEX_INLINE constexpr auto deref() const -> reference {
       GENEX_ASSERT(it != st);
       GENEX_ASSERT(inner_it != inner_st or use_new);
-      return use_new
-        ? static_cast<reference>(new_value)
-        : static_cast<reference>(*inner_it);
+      if (use_new) { return static_cast<reference>(new_value); }
+      return static_cast<reference>(*inner_it);
     }
 
     GENEX_INLINE friend constexpr auto operator==(

@@ -1,6 +1,8 @@
 #include <benchmark/benchmark.h>
 
 #include <range/v3/algorithm/lower_bound.hpp>
+#include <range/v3/algorithm/nth_element.hpp>
+#include <range/v3/algorithm/partial_sort.hpp>
 #include <range/v3/algorithm/partition.hpp>
 #include <range/v3/algorithm/reverse.hpp>
 #include <range/v3/algorithm/rotate.hpp>
@@ -11,6 +13,8 @@
 #include <range/v3/algorithm/upper_bound.hpp>
 
 import genex.algorithms.lower_bound;
+import genex.algorithms.nth_element;
+import genex.algorithms.partial_sort;
 import genex.algorithms.partition;
 import genex.algorithms.reverse;
 import genex.algorithms.rotate;
@@ -194,6 +198,23 @@ GENEX_BENCH_MUTATING(
   Sort_Lambda_100k, int, random_ints, large,
   ranges::sort(copy, [](const int a, const int b) { return a < b; }),
   genex::sort(copy, [](const int a, const int b) { return a < b; }));
+
+// A few elements, and then enough for partial_sort to go about it differently.
+GENEX_BENCH_MUTATING(
+  PartialSort_Few_100k, int, random_ints, large,
+  ranges::partial_sort(copy, copy.begin() + 10), genex::partial_sort(copy, copy.begin() + 10));
+GENEX_BENCH_MUTATING(
+  PartialSort_Tenth_100k, int, random_ints, large,
+  ranges::partial_sort(copy, copy.begin() + large / 10), genex::partial_sort(copy, copy.begin() + large / 10));
+GENEX_BENCH_MUTATING(
+  NthElement_Random_1k, int, random_ints, small,
+  ranges::nth_element(copy, copy.begin() + small / 2), genex::nth_element(copy, copy.begin() + small / 2));
+GENEX_BENCH_MUTATING(
+  NthElement_Random_100k, int, random_ints, large,
+  ranges::nth_element(copy, copy.begin() + large / 2), genex::nth_element(copy, copy.begin() + large / 2));
+GENEX_BENCH_MUTATING(
+  NthElement_Strings_10k, std::string, random_strings, large / 10,
+  ranges::nth_element(copy, copy.begin() + large / 20), genex::nth_element(copy, copy.begin() + large / 20));
 
 GENEX_BENCH_MUTATING(
   Partition_Random_1k, int, random_ints, small, ranges::partition(copy, is_even), genex::partition(copy, is_even));

@@ -100,20 +100,17 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const
       requires std::integral<Int> {
-      const auto last = static_cast<Int>(
-        static_cast<std::ptrdiff_t>(lo) +
-        static_cast<std::ptrdiff_t>(size()) *
-        static_cast<std::ptrdiff_t>(step));
+      const auto last = static_cast<Int>(static_cast<std::ptrdiff_t>(
+        static_cast<std::size_t>(lo) + size() * static_cast<std::size_t>(step)));
       return iota_iterator<Int>(last, last, step);
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const -> std::size_t
       requires std::integral<Int> {
+      // Unsigned, as the distance between two values can be too big for "Int".
       if (step <= 0 or hi <= lo) { return 0; }
-      return (
-          static_cast<std::size_t>(hi - lo) +
-          static_cast<std::size_t>(step) - 1) /
-        static_cast<std::size_t>(step);
+      const auto span = static_cast<std::size_t>(hi) - static_cast<std::size_t>(lo);
+      return (span - 1) / static_cast<std::size_t>(step) + 1;
     }
   };
 }

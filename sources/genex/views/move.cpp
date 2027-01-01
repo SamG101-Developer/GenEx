@@ -24,13 +24,22 @@ namespace genex::views::detail::concepts {
 }
 
 namespace genex::views::detail::impl {
+  template <typename S>
+  struct move_sentinel {
+    GENEX_NO_UNIQUE_ADDRESS S st;
+  };
+
   template <typename I, typename S>
   requires concepts::movable_iters<I, S>
   struct move_iterator : genex::detail::adaptor_ops<move_iterator<I, S>> {
     I it;
 
     using value_type = iter_value_t<I>;
-    using reference = iter_value_t<I>&&;
+    // An element that's returned by value is already safe to move from, and a
+    // reference to it would dangle.
+    using reference = std::conditional_t<
+      std::is_reference_v<iter_reference_t<I>>,
+      std::remove_reference_t<iter_reference_t<I>>&&, iter_reference_t<I>>;
     using difference_type = iter_difference_t<I>;
     using iterator_category = std::input_iterator_tag;
     using iterator_concept = iterator_category;
@@ -41,8 +50,13 @@ namespace genex::views::detail::impl {
       it(std::move(first)) {
     }
 
-    GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
-      return std::move(*it);
+    GENEX_INLINE constexpr auto deref() const -> reference {
+      return static_cast<reference>(*it);
+    }
+
+    GENEX_INLINE friend constexpr auto operator==(
+      const move_iterator &self, const move_sentinel<S> &that) -> bool {
+      return self.it == that.st;
     }
   };
 
@@ -62,6 +76,11 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
+      return move_sentinel<S>{st};
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::same_as<I, S> {
       return move_iterator<I, S>(st);
     }
 

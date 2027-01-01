@@ -93,4 +93,47 @@ export namespace genex::algorithms::detail {
     while (meta::invoke(proj, *best_block) != best) { ++best_block; }
     return best_block;
   }
+
+  /// Finds the first element that no other is before, and the first that no other
+  /// is after, in one pass. The range can't be empty. Taking two elements at a time
+  /// and comparing them to each other first means that only one of them could be the
+  /// lowest and only the other the highest, so it's three comparisons and not four.
+  template <typename I, typename S, typename Comp, typename Proj>
+  constexpr auto extreme_elements(I first, S last, Comp comp, Proj proj) -> std::pair<I, I> {
+    const auto before = [&](const I &a, const I &b) -> bool {
+      return meta::invoke(comp, meta::invoke(proj, *a), meta::invoke(proj, *b));
+    };
+
+    auto lowest = first;
+    auto highest = first;
+    while (++first != last) {
+      auto next = first;
+      if (++next == last) {
+        if (before(first, lowest)) { lowest = first; }
+        else if (before(highest, first)) { highest = first; }
+        break;
+      }
+
+      if (before(next, first)) {
+        if (before(next, lowest)) { lowest = next; }
+        if (before(highest, first)) { highest = first; }
+      }
+      else {
+        if (before(first, lowest)) { lowest = first; }
+        // The two can be equal, and then it's the first of them that's wanted.
+        if (before(highest, next)) { highest = before(first, next) ? next : first; }
+      }
+      first = std::move(next);
+    }
+    return {std::move(lowest), std::move(highest)};
+  }
+
+  /// Two vectorized passes are faster than one that isn't.
+  template <typename I, typename S, typename Comp, typename Proj>
+  requires block_searchable_iters<I, S, Comp, Proj>
+  constexpr auto extreme_elements(I first, S last, Comp comp, Proj proj) -> std::pair<I, I> {
+    using flipped_t = std::conditional_t<
+      std::same_as<Comp, operations::lt>, operations::gt, operations::lt>;
+    return {extreme_element(first, last, comp, proj), extreme_element(first, last, flipped_t{}, proj)};
+  }
 }

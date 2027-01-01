@@ -211,3 +211,32 @@ TEST(GenexHash, UsableInUnorderedMap) {
   EXPECT_EQ(m.size(), 100uz);
   EXPECT_EQ((m[{42, -42}]), 42);
 }
+
+// Equal unordered containers can hold their elements in different orders.
+TEST(GenexHash, UnorderedContainers) {
+  auto a = std::unordered_set<int>{};
+  auto b = std::unordered_set<int>{};
+  b.reserve(1000);
+  for (auto i = 0; i < 20; ++i) { a.insert(i); }
+  for (auto i = 19; i >= 0; --i) { b.insert(i); }
+  ASSERT_EQ(a, b);
+  ASSERT_FALSE(std::equal(a.begin(), a.end(), b.begin()));
+  EXPECT_EQ(h(a), h(b));
+
+  auto m = std::unordered_map<std::string, int>{};
+  auto n = std::unordered_map<std::string, int>{};
+  n.reserve(1000);
+  for (auto i = 0; i < 20; ++i) { m.emplace(std::to_string(i), i); }
+  for (auto i = 19; i >= 0; --i) { n.emplace(std::to_string(i), i); }
+  ASSERT_EQ(m, n);
+  EXPECT_EQ(h(m), h(n));
+}
+
+TEST(GenexHash, UnorderedContainersThatDiffer) {
+  using set = std::unordered_set<int>;
+  using multiset = std::unordered_multiset<int>;
+  EXPECT_NE(h(set{1, 4}), h(set{2, 3}));
+  EXPECT_NE(h(set{}), h(set{0}));
+  EXPECT_NE(h(multiset{1}), h(multiset{1, 1}));
+  EXPECT_NE(h(multiset{1, 1}), h(multiset{2, 2}));
+}

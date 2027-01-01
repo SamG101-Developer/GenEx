@@ -23,6 +23,18 @@ file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.
 add_executable(GenExTests ${TEST_SOURCES})
 target_link_libraries(GenExTests PRIVATE GTest::gtest_main GenEx)
 
+# The view conformance tests evaluate more at compile time than MSVC and Clang allow by default, which is about a million
+# steps. How many it takes depends on the standard library: Microsoft's needs the most, in Debug. They also have more
+# sections than an object file can usually hold.
+set(CONSTEXPR_STEPS 33554432)
+if (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+  target_compile_options(GenExTests PRIVATE /constexpr:steps${CONSTEXPR_STEPS} /bigobj)
+elseif (MSVC)
+  target_compile_options(GenExTests PRIVATE /clang:-fconstexpr-steps=${CONSTEXPR_STEPS} /bigobj)
+elseif (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  target_compile_options(GenExTests PRIVATE -fconstexpr-steps=${CONSTEXPR_STEPS})
+endif ()
+
 # Register the tests.
 include(GoogleTest)
 gtest_discover_tests(GenExTests)

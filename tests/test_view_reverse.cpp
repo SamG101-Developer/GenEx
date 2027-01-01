@@ -7,6 +7,8 @@
 import genex.to_container;
 import genex.views.drop;
 import genex.views.filter;
+import genex.views.intersperse;
+import genex.views.move_reverse;
 import genex.views.reverse;
 import genex.views.transform;
 
@@ -71,4 +73,30 @@ TEST(GenexViewsReverse, SortThroughIterators) {
   const auto rng = vec | genex::views::reverse;
   std::sort(rng.begin(), rng.end());
   EXPECT_EQ(vec, (std::vector{4, 3, 2, 1, 0}));
+}
+
+namespace {
+  template <typename Rng>
+  concept can_reverse = requires(Rng &rng) { genex::views::reverse(rng); };
+
+  template <typename Rng>
+  concept can_move_reverse = requires(Rng &rng) { genex::views::move_reverse(rng); };
+
+  using ints = std::vector<int>;
+  using interspersed = decltype(genex::views::intersperse(std::declval<ints&>(), 0));
+}
+
+// Its iterators can go backwards, but its end is a sentinel, so there's nothing to start from. This has to be rejected by
+// the constraints, where it used to be accepted and then fail to compile.
+static_assert(can_reverse<ints> and can_move_reverse<ints>);
+static_assert(not can_reverse<interspersed> and not can_move_reverse<interspersed>);
+
+// These elements are made on the fly, so there is nothing for a reference to refer to.
+TEST(GenexViewsReverse, MoveReversePrvalueElements) {
+  auto vec = std::vector{1, 2, 3};
+  const auto rng = vec
+    | genex::views::transform([](const int i) { return std::vector<int>(20, i); })
+    | genex::views::move_reverse;
+  static_assert(not std::is_reference_v<decltype(*rng.begin())>);
+  EXPECT_EQ(rng | genex::to<std::vector>(), (std::vector{ints(20, 3), ints(20, 2), ints(20, 1)}));
 }

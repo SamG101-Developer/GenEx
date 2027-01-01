@@ -214,9 +214,15 @@ namespace genex::detail {
       std::remove_cvref_t<range_reference_t<const T>>,
       range_value_t<const T>>;
 
+  /// Equal unordered containers can hold their elements in different orders.
+  template <typename T>
+  concept unordered_range =
+    input_range<const T> and
+    requires { typename T::hasher; typename T::key_equal; };
+
   enum class hash_kind {
     string, integral, enumeration, floating, pointer, smart_pointer, tuple,
-    standard, range, none
+    standard, unordered, range, none
   };
 
   template <typename T>
@@ -242,7 +248,8 @@ namespace genex::detail {
     }
     else if constexpr (std_hashable<T>) { return hash_kind::standard; }
     else if constexpr (input_range<const T>) {
-      return hashable<range_value_t<const T>> ? hash_kind::range : hash_kind::none;
+      if (not hashable<range_value_t<const T>>) { return hash_kind::none; }
+      return unordered_range<T> ? hash_kind::unordered : hash_kind::range;
     }
     else { return hash_kind::none; }
   }
@@ -370,6 +377,27 @@ namespace genex::detail {
       const auto h = static_cast<std::uint64_t>(std::hash<T>{}(x));
       if constexpr (std_avalanching<T>) { return h; }
       else { return wyhash::hash_int(h); }
+    }
+  };
+
+  /// Adding up the elements' hashes gives the same result in any order. Each is
+  /// mixed first, as otherwise {1, 4} would hash the same as {2, 3}.
+  template <typename T>
+  struct hash_impl<T, hash_kind::unordered> {
+    using is_avalanching = void;
+
+    [[nodiscard]] constexpr auto operator()(
+      const T &rng) const -> std::uint64_t {
+      using value = range_value_t<const T>;
+      auto first = iterators::begin(rng);
+      auto last = iterators::end(rng);
+
+      auto h = std::uint64_t{};
+      auto n = std::uint64_t{};
+      for (; first != last; ++first, ++n) {
+        h += wyhash::fold(0, element_hash<value>(*first));
+      }
+      return wyhash::mix(h ^ wyhash::secret[1], n ^ wyhash::secret[0]);
     }
   };
 
