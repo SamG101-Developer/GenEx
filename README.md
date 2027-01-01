@@ -60,6 +60,12 @@ const auto any_even = genex::any_of(vec, [](const int i) { return i % 2 == 0; })
 const auto total = genex::fold_left(vec, 0, std::plus{});
 ```
 
+A string literal's range includes its terminator, so compare against a `std::string_view`:
+
+```cpp
+const auto greets = genex::starts_with(text, std::string_view{"hello"});
+```
+
 ## Parallel
 
 `genex::parallel` holds threaded versions of the sequential algorithms. It's a separate namespace rather than an
