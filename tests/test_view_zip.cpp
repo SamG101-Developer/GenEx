@@ -1,4 +1,8 @@
 #include <gtest/gtest.h>
+#include <string>
+#include <tuple>
+#include <type_traits>
+#include <vector>
 
 import genex.to_container;
 import genex.views.transform;
@@ -83,3 +87,7 @@ TEST(GenexViewsZip, VecInputTransform) {
     EXPECT_EQ(std::get < 2 > (rng[i]), std::get < 2 > (exp[i]));
   }
 }
+
+// Having more starts than ends is a failed constraint, and not an error inside of one.
+static_assert(not std::is_invocable_v<
+  decltype(genex::views::zip), std::tuple<int*, int*>, std::tuple<int*>>);

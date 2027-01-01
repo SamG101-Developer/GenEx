@@ -8,6 +8,7 @@
 
 import genex.to_container;
 import genex.views.as_const;
+import genex.views.cartesian_product;
 import genex.views.chunk;
 import genex.views.concat;
 import genex.views.enumerate;
@@ -88,6 +89,15 @@ TEST(GenexViewSizes, Intersperse) {
 TEST(GenexViewSizes, Zip) {
   for (auto lhs : vectors()) {
     for (auto rhs : vectors()) { expect_exact_size(genex::views::zip(lhs, rhs)); }
+  }
+}
+
+TEST(GenexViewSizes, CartesianProduct) {
+  for (auto lhs : vectors()) {
+    for (auto rhs : vectors()) {
+      expect_exact_size(genex::views::cartesian_product(lhs, rhs));
+      expect_exact_size(genex::views::cartesian_product(lhs, rhs, lhs));
+    }
   }
 }
 

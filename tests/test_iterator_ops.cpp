@@ -5,9 +5,11 @@
 #include <utility>
 #include <vector>
 
+import genex.meta;
 import genex.views.cycle;
 import genex.views.enumerate;
 import genex.views.iota;
+import genex.views.repeat;
 import genex.views.reverse;
 import genex.views.transform;
 import genex.views.zip;
@@ -57,7 +59,42 @@ using nested_t = decltype(genex::views::transform(std::declval<int*>(), std::dec
 // Except on clang-cl, which gives an empty member that has an empty member of its own some space.
 #if !defined(_MSC_VER) || !defined(__clang__)
 static_assert(sizeof(nested_t) == sizeof(int*));
+
+// An end that holds nothing, like that of something endless, takes up no space either.
+using endless_t = decltype(genex::views::repeat(1));
+using endless_view_t = decltype(genex::views::transform(
+  std::declval<endless_t&>().begin(), std::declval<endless_t&>().end(), twice));
+static_assert(sizeof(endless_view_t) == sizeof(std::declval<endless_t&>().begin()));
 #endif
+
+namespace {
+  /// Has padding that a neighbouring member is allowed to be put in.
+  struct Padded {
+    Padded() {}
+    int number = 0;
+    char letter = 'a';
+  };
+
+  struct BesidePadding {
+    [[no_unique_address]] genex::meta::box<Padded> box;
+    char neighbour = 'n';
+  };
+}
+
+// A box rebuilds its value in place, which mustn't write over what's next to it.
+TEST(GenexIteratorOps, AssigningABoxLeavesItsNeighboursAlone) {
+  auto lhs = BesidePadding{};
+  auto rhs = BesidePadding{};
+  rhs.neighbour = 'x';
+  (*rhs.box).number = 7;
+
+  lhs.box = rhs.box;
+  EXPECT_EQ((*lhs.box).number, 7);
+  EXPECT_EQ(lhs.neighbour, 'n');
+
+  lhs.box = std::move(rhs.box);
+  EXPECT_EQ(lhs.neighbour, 'n');
+}
 
 TEST(GenexIteratorOps, EnumerateIndexFollowsArithmetic) {
   auto vec = vec_t{10, 20, 30, 40};
