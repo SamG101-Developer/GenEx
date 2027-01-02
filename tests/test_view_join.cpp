@@ -13,8 +13,10 @@
 import genex.to_container;
 import genex.views.chunk;
 import genex.views.filter;
+import genex.views.flat_map;
 import genex.views.join;
 import genex.views.join_with;
+import genex.views.reverse;
 import genex.views.transform;
 
 TEST(GenexViewsJoin, VecInput) {
@@ -274,4 +276,97 @@ TEST(GenexViewsJoinWith, OutlivesTemporaryIterators) {
   auto &&stepped = *it++;
   EXPECT_EQ(stepped, sep);
   EXPECT_EQ(*it, a);
+}
+
+// Empty ranges are everywhere that one could be.
+TEST(GenexViewsJoin, Reversed) {
+  const auto reversed = [](auto view) { return view | genex::views::reverse | genex::to<std::vector>(); };
+  const auto exp = std::vector{4, 3, 2, 1};
+
+  auto vecs = std::vector<std::vector<int>>{{}, {1, 2}, {}, {}, {3}, {4}, {}};
+  EXPECT_EQ(reversed(vecs | genex::views::join), exp);
+  auto lists = std::list<std::list<int>>{{}, {1, 2}, {}, {}, {3}, {4}, {}};
+  EXPECT_EQ(reversed(lists | genex::views::join), exp);
+  EXPECT_EQ(std::vector(vecs) | genex::views::join | genex::views::reverse | genex::to<std::vector>(), exp);
+
+  auto empty = std::vector<std::vector<int>>{{}, {}};
+  EXPECT_TRUE(reversed(empty | genex::views::join).empty());
+  empty.clear();
+  EXPECT_TRUE(reversed(empty | genex::views::join).empty());
+
+  const auto big = vecs | genex::views::filter([](const auto &inner) { return inner.size() == 1; });
+  EXPECT_EQ(reversed(big | genex::views::join), (std::vector{4, 3}));
+}
+
+TEST(GenexViewsFlatMap, ReversedOverMembers) {
+  struct node { std::vector<int> children; };
+  auto nodes = std::vector<node>{{{1, 2}}, {{}}, {{3}}};
+  const auto rng = nodes
+    | genex::views::flat_map(&node::children)
+    | genex::views::reverse
+    | genex::to<std::vector>();
+  EXPECT_EQ(rng, (std::vector{3, 2, 1}));
+}
+
+// A range that's made as it's reached would have to be made again to go back into it.
+namespace {
+  constexpr auto make_inner = [](const int i) { return std::vector<int>(2, i); };
+  using made_t = decltype(genex::views::join(
+    genex::views::transform(std::declval<std::vector<int>&>(), make_inner)).begin());
+  static_assert(std::input_iterator<made_t> and not std::forward_iterator<made_t>);
+}
+
+// Every arrangement of four inner ranges with up to two elements each, so that empty ones are everywhere they could
+// be. An empty range at the end leaves a separator before it, which going backwards has to agree with.
+TEST(GenexViewsJoinWith, GoesBackTheWayItCame) {
+  for (auto sizes = 0; sizes < 81; ++sizes) {
+    auto vecs = std::vector<std::vector<int>>();
+    for (auto i = 0, rest = sizes; i < 4; ++i, rest /= 3) { vecs.emplace_back(rest % 3, i + 1); }
+    const auto rng = vecs | genex::views::join_with(0);
+    using iter_t = decltype(rng.begin());
+    static_assert(std::bidirectional_iterator<iter_t>);
+
+    auto its = std::vector<iter_t>();
+    auto elems = std::vector<int>();
+    auto it = rng.begin();
+    for (; it != rng.end(); ++it) {
+      its.push_back(it);
+      elems.push_back(*it);
+    }
+    const auto end = iter_t(rng.end());
+    EXPECT_TRUE(it == end and end == it) << sizes;
+    its.push_back(it);
+
+    // From the end that was walked to, and from the one that the view gives.
+    for (auto back : {it, end}) {
+      for (auto i = elems.size(); i-- > 0;) {
+        --back;
+        EXPECT_EQ(*back, elems[i]) << sizes;
+        EXPECT_TRUE(back == its[i]) << sizes;
+        EXPECT_FALSE(back == end) << sizes;
+        auto next = back;
+        ++next;
+        EXPECT_TRUE(next == its[i + 1]) << sizes;
+      }
+      EXPECT_TRUE(back == rng.begin()) << sizes;
+    }
+
+    const auto reversed = rng | genex::views::reverse | genex::to<std::vector>();
+    EXPECT_EQ(reversed, std::vector<int>(elems.rbegin(), elems.rend())) << sizes;
+  }
+}
+
+TEST(GenexViewsJoinWith, Reversed) {
+  auto words = std::list<std::string>{"ab", "", "c", "de"};
+  EXPECT_EQ(words | genex::views::join_with(',') | genex::views::reverse | genex::to<std::string>(), "ed,c,ba");
+
+  const auto inner_view = [&words](const int i) {
+    return std::string_view(*std::next(words.begin(), i)); };
+  auto picks = std::vector{3, 1, 0};
+  const auto rng = picks
+    | genex::views::transform(inner_view)
+    | genex::views::join_with(',')
+    | genex::views::reverse
+    | genex::to<std::string>();
+  EXPECT_EQ(rng, "ba,ed");
 }

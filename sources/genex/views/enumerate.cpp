@@ -20,6 +20,19 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     input_range<Rng> and
     enumerable_iters<iterator_t<Rng>, sentinel_t<Rng>>;
+
+  /// A container like "std::list", that knows how many elements it has when its
+  /// iterators don't. The "size()" of a container always takes constant time,
+  /// but a view's might be a loop. Only a container has a "size_type".
+  template <typename Rng>
+  concept enumerable_counted_range =
+    enumerable_range<Rng> and
+    std::bidirectional_iterator<iterator_t<Rng>> and
+    std::same_as<iterator_t<Rng>, sentinel_t<Rng>> and
+    (not std::sized_sentinel_for<sentinel_t<Rng>, iterator_t<Rng>>) and
+    requires(Rng &rng) {
+      { rng.size() } -> std::same_as<typename std::remove_cvref_t<Rng>::size_type>;
+    };
 }
 
 namespace genex::views::detail::impl {
@@ -78,15 +91,18 @@ namespace genex::views::detail::impl {
     }
   };
 
-  template <typename I, typename S>
+  /// "Count" is "std::size_t" if the number of elements was known up front. As
+  /// with the iterators, that's from when the view was made.
+  template <typename I, typename S, typename Count = std::monostate>
   requires concepts::enumerable_iters<I, S>
   struct enumerate_view : view_base {
     I it;
     GENEX_NO_UNIQUE_ADDRESS S st;
+    GENEX_NO_UNIQUE_ADDRESS Count count;
 
-    GENEX_INLINE constexpr enumerate_view(I it, S st) noexcept(
+    GENEX_INLINE constexpr enumerate_view(I it, S st, Count count = {}) noexcept(
       SAFE_MOVE(I) and SAFE_MOVE(S)) :
-      it(std::move(it)), st(std::move(st)) {
+      it(std::move(it)), st(std::move(st)), count(count) {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto begin() const {
@@ -102,6 +118,11 @@ namespace genex::views::detail::impl {
     [[nodiscard]] GENEX_INLINE constexpr auto end() const
       requires std::same_as<I, S> and std::sized_sentinel_for<S, I> {
       return enumerate_iterator<I, S>{st, static_cast<std::size_t>(st - it)};
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::same_as<I, S> and std::same_as<Count, std::size_t> {
+      return enumerate_iterator<I, S>{st, count};
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const
@@ -130,6 +151,18 @@ namespace genex::views {
       SAFE_IMPL_CTOR(enumerate_view, iterator_t<Rng>, sentinel_t<Rng>)) {
       auto [first, last] = iterators::iter_pair(rng);
       return detail::impl::enumerate_view(std::move(first), std::move(last));
+    }
+
+    template <typename Rng>
+    requires detail::concepts::enumerable_counted_range<Rng>
+    [[nodiscard]] GENEX_INLINE constexpr auto operator()(
+      Rng &&rng) const noexcept(
+      SAFE_CALL(decltype(iterators::iter_pair), Rng&) and
+      SAFE_NOEX(rng.size()) and
+      SAFE_IMPL_CTOR(enumerate_view, iterator_t<Rng>, sentinel_t<Rng>)) {
+      auto [first, last] = iterators::iter_pair(rng);
+      return detail::impl::enumerate_view(
+        std::move(first), std::move(last), static_cast<std::size_t>(rng.size()));
     }
   };
 

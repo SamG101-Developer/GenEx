@@ -129,6 +129,11 @@ namespace genex::views::detail::impl {
       return intersperse_sentinel();
     }
 
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::same_as<I, S> and std::bidirectional_iterator<I> {
+      return intersperse_iterator(st, st, new_value);
+    }
+
     template <typename Out>
     requires concepts::intersperse_appendable_iters<I, S, Out>
     constexpr auto append_to(Out &out) const -> void {

@@ -37,15 +37,56 @@ namespace genex::views::detail::concepts {
 }
 
 namespace genex::views::detail::impl {
+  /// Where "membership_pred" keeps its projection, which is nowhere if there's
+  /// nothing in it. "GENEX_NO_UNIQUE_ADDRESS" isn't enough for that: this goes
+  /// inside the iterators of "filter", which keep a projection that way too, and
+  /// if both are the same type then MSVC gives the same iterator a different size
+  /// in different files. Passing one between them then corrupted the stack.
+  template <typename Proj2>
+  struct membership_proj {
+    Proj2 proj2;
+
+    GENEX_INLINE constexpr membership_proj() = default;
+
+    GENEX_INLINE constexpr explicit membership_proj(Proj2 proj2) :
+      proj2(std::move(proj2)) {
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto projection() const -> const Proj2& {
+      return proj2;
+    }
+  };
+
+  template <typename Proj2>
+  requires (std::is_empty_v<Proj2> and std::default_initializable<Proj2>)
+  struct membership_proj<Proj2> {
+    GENEX_INLINE constexpr membership_proj() = default;
+
+    GENEX_INLINE constexpr explicit membership_proj(const Proj2 &) {
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto projection() const -> Proj2 {
+      return Proj2();
+    }
+  };
+
   template <bool Negate, typename I2, typename S2, typename Proj2>
-  struct membership_pred {
+  struct membership_pred : membership_proj<Proj2> {
     I2 first2;
     GENEX_NO_UNIQUE_ADDRESS S2 last2;
-    GENEX_NO_UNIQUE_ADDRESS Proj2 proj2;
+
+    // Without this, "meta::box" would have to keep it in a "std::optional".
+    GENEX_INLINE constexpr membership_pred() = default;
+
+    GENEX_INLINE constexpr membership_pred(I2 first2, S2 last2, Proj2 proj2) :
+      membership_proj<Proj2>(std::move(proj2)),
+      first2(std::move(first2)), last2(std::move(last2)) {
+    }
 
     template <typename V>
     [[nodiscard]] GENEX_INLINE constexpr auto operator()(V &&v) const -> bool {
-      const auto found = genex::contains(first2, last2, std::forward<V>(v), proj2);
+      const auto found = genex::contains(
+        first2, last2, std::forward<V>(v), this->projection());
       if constexpr (Negate) {
         return not
           found;
@@ -67,9 +108,8 @@ namespace genex::views {
       Proj2 proj2 = {}) const noexcept(
       SAFE_MOVE(I1) and SAFE_MOVE(S1) and SAFE_MOVE(I2) and SAFE_MOVE(S2) and
       SAFE_MOVE(Proj1) and SAFE_MOVE(Proj2)) {
-      auto pred = detail::impl::membership_pred<Negate, I2, S2, Proj2>{
-        std::move(first2), std::move(last2), std::move(proj2)
-      };
+      auto pred = detail::impl::membership_pred<Negate, I2, S2, Proj2>(
+        std::move(first2), std::move(last2), std::move(proj2));
       return filter(
         std::move(first1), std::move(last1), std::move(pred), std::move(proj1));
     }
@@ -89,9 +129,8 @@ namespace genex::views {
       auto [first1, last1] = iterators::iter_pair(rng1);
       auto [first2, last2] = iterators::iter_pair(rng2);
       auto pred = detail::impl::membership_pred<
-        Negate, iterator_t<Rng2>, sentinel_t<Rng2>, Proj2>{
-        std::move(first2), std::move(last2), std::move(proj2)
-      };
+        Negate, iterator_t<Rng2>, sentinel_t<Rng2>, Proj2>(
+        std::move(first2), std::move(last2), std::move(proj2));
       return filter(
         std::move(first1), std::move(last1), std::move(pred), std::move(proj1));
     }

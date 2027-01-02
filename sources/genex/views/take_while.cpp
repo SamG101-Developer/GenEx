@@ -25,7 +25,7 @@ namespace genex::views::detail::concepts {
 
   template <typename I, typename S, typename Out>
   concept take_while_appendable_iters =
-    std::sentinel_for<S, I> and
+    (std::same_as<I, S> or std::sized_sentinel_for<S, I>) and
     std::derived_from<iter_category_t<I>, std::forward_iterator_tag> and
     requires(Out &out, I i) { out.insert(out.end(), i, i); };
 }
@@ -45,8 +45,11 @@ namespace genex::views::detail::impl {
     using value_type = iter_value_t<I>;
     using reference = iter_reference_t<I>;
     using difference_type = iter_difference_t<I>;
-    using iterator_category = std::input_iterator_tag;
-    using iterator_concept = iterator_category;
+    using iterator_concept = std::conditional_t<
+      std::bidirectional_iterator<I>,
+      std::bidirectional_iterator_tag, iter_strength_t<I>>;
+    using iterator_category = legacy_iter_category_t<
+      reference, iterator_concept>;
 
     GENEX_INLINE constexpr take_while_iterator() = default;
 
@@ -106,7 +109,8 @@ namespace genex::views::detail::impl {
     }
 
     /// Finding where to stop first means the rest can be copied in one go, with
-    /// each element only being tested once.
+    /// each element only being tested once. That does go over them twice, so it's
+    /// not for when it would mean doing what comes before this twice.
     template <typename Out>
     requires concepts::take_while_appendable_iters<I, S, Out>
     constexpr auto append_to(Out &out) const -> void {

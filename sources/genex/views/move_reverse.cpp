@@ -5,6 +5,7 @@ export module genex.views.move_reverse;
 export import genex.pipe;
 import genex.concepts;
 import genex.detail.iterator_ops;
+import genex.detail.reachable_end;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
 import genex.iterators.prev;
@@ -87,7 +88,8 @@ namespace genex::views::detail::impl {
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
-      return move_reverse_iterator<I, S>(it);
+      const auto last = move_reverse_iterator<I, S>(it);
+      return genex::detail::make_end<I, S>(last, last);
     }
 
     [[nodiscard]] GENEX_INLINE constexpr auto size() const

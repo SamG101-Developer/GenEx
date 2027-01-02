@@ -6,6 +6,7 @@ export import genex.pipe;
 import genex.concepts;
 import genex.detail.inner_range;
 import genex.detail.iterator_ops;
+import genex.detail.reachable_end;
 import genex.iterators.access;
 import genex.iterators.distance;
 import genex.iterators.iter_pair;
@@ -26,6 +27,16 @@ namespace genex::views::detail::concepts {
     non_dangling_range<Rng> and
     forward_range<Rng> and
     joinable_with_iters<iterator_t<Rng>, sentinel_t<Rng>, New>;
+
+  /// Whether an inner range can be gone back into, from its end. They have to
+  /// outlast the iterator, as it gets them again to see where they start.
+  template <typename I>
+  concept bidirectionally_joinable_with_iter =
+    std::bidirectional_iterator<I> and
+    not genex::detail::inner_range_holder<I>::owns and
+    std::bidirectional_iterator<iterator_t<genex::detail::inner_range_t<I>>> and
+    std::convertible_to<
+      sentinel_t<genex::detail::inner_range_t<I>>, iterator_t<genex::detail::inner_range_t<I>>>;
 }
 
 namespace genex::views::detail::impl {
@@ -50,10 +61,10 @@ namespace genex::views::detail::impl {
       range_reference_t<genex::detail::inner_range_t<I>>, const New&>>;
     using difference_type = iter_difference_t<I>;
     using iterator_concept = std::conditional_t<
+      concepts::bidirectionally_joinable_with_iter<I>, std::bidirectional_iterator_tag, std::conditional_t<
       not genex::detail::inner_range_holder<I>::owns and
         std::forward_iterator<iterator_t<genex::detail::inner_range_t<I>>>,
-      std::forward_iterator_tag,
-      std::input_iterator_tag>;
+      std::forward_iterator_tag, std::input_iterator_tag>>;
     using iterator_category = legacy_iter_category_t<
       reference, iterator_concept>;
 
@@ -78,6 +89,20 @@ namespace genex::views::detail::impl {
       }
     }
 
+    GENEX_INLINE constexpr auto prev() -> void
+    requires concepts::bidirectionally_joinable_with_iter<I> {
+      if (use_new) {
+        use_new = false;
+        --inner_it;
+        return;
+      }
+      if (it == st or is_at_inner_start()) {
+        back_to_valid();
+        return;
+      }
+      --inner_it;
+    }
+
     GENEX_INLINE constexpr auto deref() const -> reference {
       GENEX_ASSERT(it != st);
       GENEX_ASSERT(inner_it != inner_st or use_new);
@@ -85,11 +110,16 @@ namespace genex::views::detail::impl {
       return static_cast<reference>(*inner_it);
     }
 
+    /// Going forwards can stop after the last range's elements, where a separator
+    /// would be, but the end that's gone back from is past all of the ranges.
+    /// They're the same position, even though their members are different.
     GENEX_INLINE friend constexpr auto operator==(
       const join_with_iterator &self, const join_with_iterator &that) -> bool
     requires std::equality_comparable<iterator_t<genex::detail::inner_range_t<I>>> {
-      return self.it == that.it and self.use_new == that.use_new
-        and self.inner_it == that.inner_it;
+      if (self.it == that.it) {
+        return self.use_new == that.use_new and self.inner_it == that.inner_it;
+      }
+      return self == join_with_sentinel() and that == join_with_sentinel();
     }
 
     GENEX_INLINE friend constexpr auto operator==(
@@ -117,6 +147,34 @@ namespace genex::views::detail::impl {
       inner_it = iterator_t<genex::detail::inner_range_t<I>>{};
       inner_st = sentinel_t<genex::detail::inner_range_t<I>>{};
     }
+
+    GENEX_INLINE constexpr auto is_at_inner_start() -> bool {
+      auto &&inner = holder.load(it);
+      return inner_it == iterators::begin(inner);
+    }
+
+    GENEX_INLINE constexpr auto load_inner_end() -> void {
+      auto &&inner = holder.load(it);
+      inner_st = iterators::end(inner);
+      inner_it = inner_st;
+    }
+
+    /// Goes back into the ranges before this one, from the start of this one or
+    /// from the end. That's onto a separator, unless it's from the end and the
+    /// last range has elements, as it has no separator after it. The first
+    /// element is always in a range that isn't empty, so this can't go past it.
+    constexpr auto back_to_valid() -> void
+    requires concepts::bidirectionally_joinable_with_iter<I> {
+      use_new = it != st;
+      --it;
+      load_inner_end();
+      while (is_at_inner_start()) {
+        use_new = true;
+        --it;
+        load_inner_end();
+      }
+      if (not use_new) { --inner_it; }
+    }
   };
 
   template <typename I, typename S, typename New>
@@ -138,6 +196,13 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
       return join_with_sentinel();
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::convertible_to<S, I>
+      and std::bidirectional_iterator<join_with_iterator<I, S, New>> {
+      return genex::detail::reachable_end(
+        join_with_iterator<I, S, New>(st, st, new_value), join_with_sentinel());
     }
 
     [[nodiscard]] constexpr auto size() const

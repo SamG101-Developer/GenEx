@@ -5,9 +5,9 @@
 #include <vector>
 
 import genex.to_container;
+import genex.views.cycle;
 import genex.views.drop;
 import genex.views.filter;
-import genex.views.intersperse;
 import genex.views.move_reverse;
 import genex.views.reverse;
 import genex.views.transform;
@@ -83,13 +83,13 @@ namespace {
   concept can_move_reverse = requires(Rng &rng) { genex::views::move_reverse(rng); };
 
   using ints = std::vector<int>;
-  using interspersed = decltype(genex::views::intersperse(std::declval<ints&>(), 0));
+  using cycled = decltype(genex::views::cycle(std::declval<ints&>()));
 }
 
 // Its iterators can go backwards, but its end is a sentinel, so there's nothing to start from. This has to be rejected by
 // the constraints, where it used to be accepted and then fail to compile.
 static_assert(can_reverse<ints> and can_move_reverse<ints>);
-static_assert(not can_reverse<interspersed> and not can_move_reverse<interspersed>);
+static_assert(not can_reverse<cycled> and not can_move_reverse<cycled>);
 
 // These elements are made on the fly, so there is nothing for a reference to refer to.
 TEST(GenexViewsReverse, MoveReversePrvalueElements) {

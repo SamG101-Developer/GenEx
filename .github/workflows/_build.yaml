@@ -240,8 +240,11 @@ jobs:
             -DGENEX_BUILD_BENCHMARKS="$BUILD_BENCHMARKS" "${flags[@]}"
           cmake --build build --parallel
 
+      # ctest has no time limit of its own here, so one stuck test
+      # would hold the job until it ran out of time, without saying
+      # which test it was.
       - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 4
+        run: ctest --test-dir build --output-on-failure --parallel 4 --timeout 120
 
       # As spp's install-small-libs.sh does it: GenEx in Release
       # without the lane's flags, which only its user is built with,

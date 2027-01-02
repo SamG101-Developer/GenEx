@@ -7,6 +7,7 @@ import genex.concepts;
 import genex.detail.append_kept;
 import genex.detail.iterator_ops;
 import genex.detail.predicate_iters;
+import genex.detail.reachable_end;
 import genex.iterators.iter_pair;
 import genex.meta;
 import std;
@@ -44,8 +45,11 @@ namespace genex::views::detail::impl {
     using value_type = iter_value_t<I>;
     using reference = iter_reference_t<I>;
     using difference_type = iter_difference_t<I>;
-    using iterator_category = std::input_iterator_tag;
-    using iterator_concept = iterator_category;
+    using iterator_concept = std::conditional_t<
+      std::bidirectional_iterator<I>,
+      std::bidirectional_iterator_tag, iter_strength_t<I>>;
+    using iterator_category = legacy_iter_category_t<
+      reference, iterator_concept>;
 
     GENEX_INLINE constexpr remove_if_iterator() = default;
 
@@ -59,6 +63,12 @@ namespace genex::views::detail::impl {
     GENEX_INLINE constexpr auto next() -> void {
       ++it;
       fwd_to_valid();
+    }
+
+    GENEX_INLINE constexpr auto prev() -> void
+    requires std::bidirectional_iterator<I> {
+      --it;
+      back_to_valid();
     }
 
     GENEX_INLINE constexpr auto deref() const -> decltype(auto) {
@@ -80,6 +90,12 @@ namespace genex::views::detail::impl {
       while (it != st and meta::invoke(*pred, meta::invoke(*proj, *it))) {
         ++it;
       }
+    }
+
+    /// The first element is always one that's kept, so this can't go past it.
+    constexpr auto back_to_valid() -> void
+    requires std::bidirectional_iterator<I> {
+      while (meta::invoke(*pred, meta::invoke(*proj, *it))) { --it; }
     }
   };
 
@@ -104,6 +120,13 @@ namespace genex::views::detail::impl {
 
     [[nodiscard]] GENEX_INLINE constexpr auto end() const {
       return remove_if_sentinel();
+    }
+
+    [[nodiscard]] GENEX_INLINE constexpr auto end() const
+      requires std::convertible_to<S, I>
+      and std::bidirectional_iterator<remove_if_iterator<I, S, Pred, Proj>> {
+      return genex::detail::reachable_end(
+        remove_if_iterator<I, S, Pred, Proj>(st, st, pred, proj), remove_if_sentinel());
     }
 
     template <typename Out>
