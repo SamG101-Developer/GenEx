@@ -46,6 +46,8 @@ namespace genex::views::detail::impl {
   struct membership_proj {
     Proj2 proj2;
 
+    GENEX_INLINE constexpr membership_proj() = default;
+
     GENEX_INLINE constexpr explicit membership_proj(Proj2 proj2) :
       proj2(std::move(proj2)) {
     }
@@ -58,6 +60,8 @@ namespace genex::views::detail::impl {
   template <typename Proj2>
   requires (std::is_empty_v<Proj2> and std::default_initializable<Proj2>)
   struct membership_proj<Proj2> {
+    GENEX_INLINE constexpr membership_proj() = default;
+
     GENEX_INLINE constexpr explicit membership_proj(const Proj2 &) {
     }
 
@@ -70,6 +74,9 @@ namespace genex::views::detail::impl {
   struct membership_pred : membership_proj<Proj2> {
     I2 first2;
     GENEX_NO_UNIQUE_ADDRESS S2 last2;
+
+    // Without this, "meta::box" would have to keep it in a "std::optional".
+    GENEX_INLINE constexpr membership_pred() = default;
 
     GENEX_INLINE constexpr membership_pred(I2 first2, S2 last2, Proj2 proj2) :
       membership_proj<Proj2>(std::move(proj2)),
